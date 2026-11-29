@@ -74,5 +74,17 @@ schedule is added.
 - `CRM_SQL_INTEGRATION=1 node --env-file=.env.local --test test/group-sms-attribution.test.js`
   uses temporary tables only for atomic receipt, approval, remembered-match,
   duplicate and non-target-contact preservation checks.
-- `node scripts/evaluate_group_sms.js` tests three fictional exchanges against
+- `node scripts/evaluate_group_sms.js` tests six fictional exchanges against
   the real provider, without reading or writing real CRM/SMS data.
+
+## Fantasy Sports Filtering
+
+Fantasy league banter, championships, player trades, waivers, dues and payouts are
+not CRM updates or personal milestones. Both SMS summarization prompts explicitly
+exclude them. A conservative source-content guard rejects clear fantasy-only
+exchanges before one-to-one inference and rejects fantasy-only participant evidence
+after group inference. Old business context cannot qualify new fantasy chatter.
+Separate real work offers, introductions and meaningful personal news remain
+eligible, even in sports threads. These heuristics are safeguards, not a guarantee
+of perfect classification; proposals still require review. Existing approved notes
+are not changed.
