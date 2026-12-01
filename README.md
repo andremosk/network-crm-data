@@ -2,6 +2,14 @@
 
 Network.crm is a private, local-first contact CRM with cloud persistence. Contacts remain the source of truth for people and follow-ups. Applications and Engagements are separate record types with their own views and cloud-sync lanes.
 
+### App Icons
+
+The Connected N brand lives in `icons/connected-n.svg`. PNG app/touch icons and
+`favicon.ico` are generated with `node scripts/build_brand_icons.cjs` (requires
+`sharp` on the Node module path). iOS may cache an existing home-screen shortcut's
+artwork; remove only that shortcut and add the CRM again from Safari's Share menu
+to refresh it. This does not delete cloud CRM records.
+
 ### Remember This Device
 
 Sign-in defaults to 30 days. On personal devices, check **Remember this device for

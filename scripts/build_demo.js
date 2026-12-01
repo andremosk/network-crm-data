@@ -59,6 +59,7 @@ html = replaceBetween(
   `function loadApps() { return APP_SEED.map(app => ({...app})); }\nfunction saveApps() { /* Demo changes live only in memory. */ }\n\n// ─── STATE`
 );
 html = html
+  .replace('<link rel="manifest" href="/site.webmanifest">', '')
   .replace("<title>Network CRM</title>", "<title>Network.crm Interactive Demo</title>")
   .replace("<body>", `<body>\n<div class="demo-mode-banner"><strong>Interactive demo</strong> · All people, companies, and notes are fictional. Changes reset on refresh.</div>`)
   .replace("</head>", `<style>

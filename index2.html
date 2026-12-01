@@ -4,6 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Network.crm v14</title>
+<link rel="icon" href="/icons/connected-n.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32">
+<link rel="icon" href="/icons/favicon-16.png" type="image/png" sizes="16x16">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=connected-n" sizes="180x180">
+<link rel="manifest" href="/site.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Network.crm">
+<meta name="theme-color" content="#176f63">
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
@@ -24,7 +31,8 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 
 /* TOPBAR */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 2px 12px rgba(23,32,28,0.04); display: flex; align-items: center; padding: 0 20px; gap: 14px; height: 56px; flex-shrink: 0; z-index: 10; }
-.logo { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--accent); white-space: nowrap; }
+.logo { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--accent); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
+.brand-icon { width: 28px; height: 28px; flex-shrink: 0; vertical-align: middle; }
 .view-tabs { display: flex; gap: 2px; background: var(--surface2); border-radius: 8px; padding: 3px; }
 .view-tab { padding: 5px 14px; border-radius: 6px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; background: transparent; color: var(--muted); transition: all 0.15s; }
 .view-tab.active { background: var(--accent); color: #fff; }
@@ -443,7 +451,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 
 <!-- TOPBAR -->
 <div class="topbar">
-  <div class="logo">Network.crm</div>
+  <div class="logo"><img class="brand-icon" src="/icons/connected-n.svg" alt="" width="28" height="28">Network.crm</div>
   <div class="view-tabs">
     <button class="view-tab active" id="tab-contacts" onclick="switchView('contacts')">👥 Contacts</button>
     <button class="view-tab" id="tab-apps" onclick="switchView('apps')">📋 Applications</button>
@@ -469,7 +477,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 
 <div class="cloud-login-overlay" id="cloudLoginOverlay">
   <div class="cloud-login-card">
-    <h2>Open Network.crm</h2>
+    <h2><img class="brand-icon" src="/icons/connected-n.svg" alt="" width="28" height="28"> Open Network.crm</h2>
     <p>Enter your private CRM access key once on this device. Your session will stay signed in for 30 days.</p>
     <input class="form-input" id="cloudLoginToken" type="password" autocomplete="one-time-code" placeholder="CRM access key" onkeydown="if(event.key==='Enter')signInToCloud()">
     <div class="cloud-login-error" id="cloudLoginError"></div>
