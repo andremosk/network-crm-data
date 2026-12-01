@@ -29,6 +29,36 @@
     setTimeout(() => document.getElementById('cloudLoginToken')?.focus(), 50);
   }
 
+  function updateDevicePreference(rememberDevice) {
+    const checkbox = document.getElementById('cloudRememberDevice');
+    if (checkbox) { checkbox.checked = rememberDevice === true; checkbox.disabled = false; }
+  }
+
+  window.setRememberDevice = async function setRememberDevice(checkbox) {
+    const desired = checkbox.checked;
+    const status = document.getElementById('cloudRememberStatus');
+    checkbox.disabled = true;
+    status.textContent = 'Saving...';
+    try {
+      const response = await fetch('/api/crm/session', {
+        method: 'PATCH', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({rememberDevice: desired})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401) showLogin();
+        throw new Error(data.error?.message || 'Could not save device preference.');
+      }
+      updateDevicePreference(data.rememberDevice);
+      status.textContent = desired ? 'This browser will stay signed in for up to one year.' : 'This browser will stay signed in for 30 days.';
+    } catch (err) {
+      checkbox.checked = !desired;
+      status.textContent = err.message;
+    } finally {
+      checkbox.disabled = false;
+    }
+  };
+
   window.signInToCloud = async function signInToCloud() {
     const input = document.getElementById('cloudLoginToken');
     const button = document.getElementById('cloudLoginBtn');
@@ -42,11 +72,12 @@
       const response = await fetch('/api/crm/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token })
+        body: JSON.stringify({ token, rememberDevice: document.getElementById('cloudLoginRemember')?.checked === true })
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || 'Sign-in failed.');
       input.value = '';
+      updateDevicePreference(data.rememberDevice);
       document.getElementById('cloudLoginOverlay').style.display = 'none';
       await pullState(true);
     } catch (err) {
@@ -279,6 +310,7 @@
         showLogin();
         return;
       }
+      if (session.ok) updateDevicePreference((await session.json()).rememberDevice);
       await pullState(true);
     } catch (err) {
       console.warn('Cloud sync unavailable:', err);

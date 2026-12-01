@@ -2,6 +2,15 @@
 
 Network.crm is a private, local-first contact CRM with cloud persistence. Contacts remain the source of truth for people and follow-ups. Applications and Engagements are separate record types with their own views and cloud-sync lanes.
 
+### Remember This Device
+
+Sign-in defaults to 30 days. On personal devices, check **Remember this device for
+one year** at sign-in, or enable it in **Settings** while already signed in. Each
+browser opts in separately. Turning it off starts a new 30-day session. The access
+key is not stored in browser storage; the server issues a signed HttpOnly, Secure,
+SameSite=Strict cookie with a bounded expiration. Existing sessions remain valid.
+Clearing cookies, signing out, or rotating the primary access key ends the session.
+
 ## Engagements
 
 The Engagements view tracks prospective pursuits and active client work without turning Network.crm into a project-management tool. Each record has a current state, opportunity/problem, optional commercial hypothesis, next milestone and date, linked CRM people, working-document links, and a dated notes timeline.
