@@ -27,6 +27,27 @@ no automatic Sonnet escalation for email. This model-only migration retains revi
 version 2, existing receipts, and the scan cursor, so it does not rescan history.
 SMS and interactive AI features retain their existing model configurations.
 
+Email screening is capped at $5 per calendar month and 500 first-time message
+checks per day, using America/New_York dates. These are shared by manual and
+scheduled scans, not per browser. One automatic retry is allowed; exhausted
+messages remain in the retry store, with Gmail links in Communication Review.
+Budget/daily pauses preserve the current scan page so overflow is resumed, not
+discarded. Already-reviewed messages do not consume the daily quota; retries
+consume budget but not another daily slot. The scheduled helper stops catch-up
+when paused. Address enrichment uses deterministic matching, not Claude, and is
+not part of this AI budget.
+
+The budget ledger starts when this protection is enabled; it does not reconstruct
+earlier Anthropic charges. It is email-only, not an account-wide Claude spending
+limit. It reserves worst-case Haiku 5.5 short-context cost before each request,
+then settles against reported token usage, including thinking/cache tokens. Input
+payloads are bounded at 60KB and output at 3,000 tokens. Missing usage (for example
+a network timeout) keeps the full reservation conservatively; rejected requests
+with no usage are refunded. Communication Review warns at 80% and displays the
+retained queue at the cap. A crash can leave a conservative reservation charged;
+this favors under-spending over exceeding the cap. Rates live in
+`lib/email-review-limits.js` and must be revisited if the email model changes.
+
 ## Engagements
 
 The Engagements view tracks prospective pursuits and active client work without turning Network.crm into a project-management tool. Each record has a current state, opportunity/problem, optional commercial hypothesis, next milestone and date, linked CRM people, working-document links, and a dated notes timeline.

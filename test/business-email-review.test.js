@@ -1,4 +1,5 @@
 const test = require('node:test');
+const limits = require('./helpers/email-limits');
 const assert = require('node:assert/strict');
 const { assessEmail, buildProposals, nextMonth, SYSTEM } = require('../lib/business-email-review');
 const { normalizedInboundMessage, runGmailReviewSync, saveBusinessReview, alreadyReviewed } = require('../lib/gmail-review-sync');
@@ -149,7 +150,7 @@ test('sanitizers retain reminder intent but reject HTML, invalid dates, arbitrar
 
 test('assessment cache prevents repeat provider calls, and exclusion receipts do not alter contacts', async () => {
   let calls=0, receipts=0;
-  const deps={getAccessToken:async()=> 'token',loadSyncState:async()=>({review_version:2,last_successful_at:'2026-11-09T00:00:00Z'}),
+  const deps={limits,getAccessToken:async()=> 'token',loadSyncState:async()=>({review_version:2,last_successful_at:'2026-11-09T00:00:00Z'}),
     loadEngagementContext:async()=>[], loadRetries:async()=>[],retryCount:async()=>0,listMessages:async()=>({messages:[{id:'seen'},{id:'noise'}]}),
     alreadyReviewed:async(_sql,id)=>id==='seen',
     getMessage:async()=>({id:'noise',internalDate:'1794268676000',payload:{mimeType:'text/plain',headers:[{name:'From',value:'Avery <avery@example.org>'},{name:'To',value:'andre@example.com'}],body:{data:Buffer.from('Little league practice is at six.').toString('base64url')}}}),
@@ -162,7 +163,7 @@ test('assessment cache prevents repeat provider calls, and exclusion receipts do
 
 test('upgrade resets only the bounded window, and AI failure is durably deferred without blocking the cursor', async () => {
   let window, saved=[];
-  const deps={getAccessToken:async()=> 'token',loadSyncState:async()=>({review_version:1,last_successful_at:'2026-11-09T00:00:00Z'}),
+  const deps={limits,getAccessToken:async()=> 'token',loadSyncState:async()=>({review_version:1,last_successful_at:'2026-11-09T00:00:00Z'}),
     loadEngagementContext:async()=>[],loadRetries:async()=>[],retryCount:async()=>1,alreadyReviewed:async()=>false,
     deferReview:async(_sql,_mailbox,id)=>assert.equal(id,'failed'),
     listMessages:async(_token,since,page,until)=>{window={since,page,until};return{messages:[{id:'failed'}]};},

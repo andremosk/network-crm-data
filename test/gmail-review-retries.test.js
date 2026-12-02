@@ -1,4 +1,5 @@
 const test = require('node:test');
+const limits = require('./helpers/email-limits');
 const assert = require('node:assert/strict');
 const { runGmailReviewSync } = require('../lib/gmail-review-sync');
 const { deferReview, loadRetries } = require('../lib/gmail-review-retries');
@@ -8,7 +9,7 @@ function setup() {
   const receipts=new Set(), failures=new Map(), actions=[], checkpoints=[];
   let list=[{id:'bad'},{id:'good'}], fail=true;
   const now=new Date('2026-11-18T20:00:00Z');
-  const deps={
+  const deps={limits,
     getAccessToken:async()=> 'token',loadSyncState:async()=>({review_version:2,last_successful_at:'2026-11-17T20:00:00Z'}),
     listMessages:async()=>({messages:list}),loadEngagementContext:async()=>[],
     alreadyReviewed:async(_sql,id)=>receipts.has(id),loadRetries:async()=>[...failures.values()],
@@ -60,7 +61,7 @@ test('retry queue is mailbox-scoped, content-free and uses bounded backoff', asy
   await loadRetries(sql,'andre@example.invalid',new Date());
   assert.match(calls[0].text,/INTERVAL '24 hours'/);
   assert.match(calls[0].text,/ON CONFLICT \(mailbox_email, message_id\)/);
-  assert.match(calls[1].text,/ORDER BY next_attempt_at LIMIT 250/);
+  assert.match(calls[1].text,/ORDER BY \(attempts>=2\), next_attempt_at LIMIT 250/);
   assert.deepEqual(calls[0].values,['andre@example.invalid','message-123']);
 });
 

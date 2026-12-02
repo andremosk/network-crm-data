@@ -54,6 +54,16 @@
   let pendingCreateKey = null;
   let contactChoices = new Map();
   let emailReviewStatus = null;
+  let emailLimits = null;
+
+  function renderEmailLimits() {
+    if(!emailLimits)return '';
+    const used=Number(emailLimits.monthly_used_usd)||0;
+    const warning=emailLimits.budget_warning?' Budget nearly used; screening pauses before $5.':'';
+    const daily=Number(emailLimits.new_emails_today)||0;
+    return `<div class="email-review-status" role="status">Email screening: $${used.toFixed(2)} / $5 this month; ${daily} / 500 new emails today.${warning}${daily>=500?' Daily limit reached; remaining mail stays queued.':''}
+      ${emailLimits.retry_exhausted?`<details><summary>${Number(emailLimits.retry_exhausted)} email(s) need manual attention after the retry limit</summary>${(emailLimits.held_messages||[]).map((id,i)=>`<div><a href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(id)}" target="_blank" rel="noopener noreferrer">View held email ${i+1}</a></div>`).join('')}</details>`:''}</div>`;
+  }
   let emailReviewBusy = "";
 
   function escapeHtml(value) {
@@ -451,13 +461,14 @@
       <div><h2 style="margin:0">Communication Review</h2><div class="text-summary-subtitle">Review SMS and email proposals before changing the CRM</div></div>
       <div class="text-review-header-actions"><button class="btn btn-ghost btn-sm" id="checkEmailButton" onclick="refreshEmailReview()" ${emailReviewBusy ? "disabled" : ""}>${emailReviewBusy === "review" ? "Checking…" : "Check email"}</button><button class="btn btn-ghost btn-sm" id="findEmailsButton" onclick="enrichContactEmails()" ${emailReviewBusy ? "disabled" : ""}>${emailReviewBusy === "enrichment" ? "Searching…" : "Find missing emails"}</button><button class="btn btn-ghost btn-sm" onclick="closeTextReview()" aria-label="Close">×</button></div>
     </div>
+    ${renderEmailLimits()}
     ${emailReviewStatus ? `<div class="email-review-status ${emailReviewStatus.kind === "error" ? "error" : ""}" id="emailReviewStatus">${escapeHtml(emailReviewStatus.message)}</div>` : ""}
     ${total ? `
       ${pendingConversations.length ? `<section class="text-review-section"><div class="text-review-section-title"><span>Needs matching</span><span>${pendingConversations.length}</span></div><div class="text-review-list">${pendingConversations.map(renderConversation).join("")}</div></section>` : ""}
       ${pendingSummaries.length ? `<section class="text-review-section"><div class="text-review-section-title"><span>Summary review</span><span>${pendingSummaries.length}</span></div><div class="text-review-list">${renderSmsGroups()}</div></section>` : ""}
       ${pendingProposals.length ? `<section class="text-review-section"><div class="text-review-section-title"><span>Email proposals</span><span>${pendingProposals.length}</span></div><div class="text-review-list">${renderEmailGroups()}</div></section>` : ""}
       <datalist id="textReviewContacts">${buildContactChoices()}</datalist>
-    ` : `<div class="text-review-empty">No communications need attention.</div>`}`;
+    ` : `<div class="text-review-empty">${emailLimits?.retry_exhausted ? 'No new proposals. Held emails need manual attention above.' : 'No communications need attention.'}</div>`}`;
   }
 
   function profileDetails(contact) {
@@ -539,6 +550,10 @@
     ensureTextReviewUi();
     document.getElementById("textReviewModal")?.classList.add("open");
     renderTextReviewModal();
+    try {
+      const status=await fetch('/api/crm/gmail-review-sync',{cache:'no-store'});
+      if(status.ok)emailLimits=(await status.json()).limits;
+    } catch { /* Review proposals remain available if budget status cannot load. */ }
     await window.loadTextSummaries();
   };
 
@@ -555,11 +570,13 @@
       const response = await fetch("/api/crm/gmail-review-sync", { method: "POST" });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error?.message || "Could not check Gmail.");
+      if(data.limits)emailLimits=data.limits;
       await window.loadTextSummaries();
       const scanned = Number(data.scanned) || 0;
       const skipped = Number(data.skipped) || 0;
       const duplicates = Number(data.duplicates) || 0;
-      const more = data.has_more ? ' More emails remain. Click Check email again for the next batch.' : ' This scan is complete.';
+      const pauses={monthly_budget:' Monthly email budget reached. Remaining mail stays queued until next month.',daily_limit:' Daily limit reached. Remaining mail stays queued until tomorrow.',busy:' Another scan is assessing this email. It stays queued.'};
+      const more = data.paused ? (pauses[data.paused] || ' Screening paused; remaining mail stays queued.') : data.has_more ? ' More emails remain. Click Check email again for the next batch.' : ' This scan is complete.';
       emailReviewStatus = {
         kind: "info",
         message: data.proposed
@@ -567,9 +584,12 @@
           : `Checked ${scanned} recent email${scanned === 1 ? "" : "s"}. ${skipped} had no useful business or relationship update${duplicates ? `; ${duplicates} were already reviewed` : ""}.`
       };
       emailReviewStatus.message += more;
-      if (data.retry_pending) emailReviewStatus.message += ` ${Number(data.retry_pending)} email(s) awaiting another assessment attempt; they are not discarded.`;
+      if (data.retry_pending) emailReviewStatus.message += ` ${Number(data.retry_pending)} email(s) retained for retry or manual attention; they are not discarded.`;
+      if(data.retry_exhausted)emailReviewStatus.message+=` ${Number(data.retry_exhausted)} reached the retry limit and need manual attention.`;
       if (typeof window.toast === "function") {
-        if (data.proposed) {
+        if (data.paused) {
+          window.toast(more.trim());
+        } else if (data.proposed) {
           window.toast(`${data.proposed} email proposal${data.proposed === 1 ? "" : "s"} ready for review (${scanned} checked)`);
         } else if (scanned) {
           window.toast(`Checked ${scanned} recent emails. No new proposals (${skipped} skipped by the review rules).`);

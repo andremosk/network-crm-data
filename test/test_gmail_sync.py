@@ -10,6 +10,15 @@ SPEC.loader.exec_module(MODULE)
 
 
 class GmailSyncTests(unittest.TestCase):
+    def test_paused_budget_does_not_start_more_catchup_pages(self):
+        calls = []
+        def request(path, payload):
+            calls.append(path)
+            return {"scanned": 0, "has_more": True, "paused": "monthly_budget"}
+        _, more = MODULE.run_pages(request, "/review", {}, "has_more", 4)
+        self.assertTrue(more)
+        self.assertEqual(calls, ["/review"])
+
     def test_bounded_review_and_daily_recent_enrichment(self):
         calls = []
         def request(path, payload):

@@ -17,7 +17,12 @@ def run_pages(request, path, payload, more_field, limit):
         result = request(path, request_payload)
         for key in totals:
             totals[key] += int(result.get(key) or 0)
+        if result.get("limits", {}).get("budget_warning"):
+            print("Email review budget is at least 80% used. Check Communication Review for details.")
         more = bool(result.get("has_more")) if more_field == "has_more" else not result.get("completed", True)
+        if result.get("paused"):
+            print("Email review paused: {}. Remaining mail stays queued.".format(result["paused"]))
+            break
         if not more:
             break
         if more_field == "has_more":
