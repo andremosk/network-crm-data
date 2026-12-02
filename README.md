@@ -19,6 +19,14 @@ key is not stored in browser storage; the server issues a signed HttpOnly, Secur
 SameSite=Strict cookie with a bounded expiration. Existing sessions remain valid.
 Clearing cookies, signing out, or rotating the primary access key ends the session.
 
+## Email Screening
+
+Email screening uses `claude-haiku-5-5`, with low effort for first assessments and
+medium effort for deferred retries. Both use a 3,000-token output ceiling; there is
+no automatic Sonnet escalation for email. This model-only migration retains review
+version 2, existing receipts, and the scan cursor, so it does not rescan history.
+SMS and interactive AI features retain their existing model configurations.
+
 ## Engagements
 
 The Engagements view tracks prospective pursuits and active client work without turning Network.crm into a project-management tool. Each record has a current state, opportunity/problem, optional commercial hypothesis, next milestone and date, linked CRM people, working-document links, and a dated notes timeline.
