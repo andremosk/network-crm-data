@@ -4,6 +4,7 @@ const { getBearerToken, parseBody, validDate } = require("../../lib/text-summari
 const {
   cleanSummary,
   matchContact,
+  hasSourceIdentity,
   sourceKeyForMeeting,
   summaryHtml
 } = require("../../lib/granola-notes");
@@ -40,11 +41,12 @@ async function recordReview(sql, input, sourceKey, result) {
   await sql`
     INSERT INTO crm_granola_note_imports (
       source_key, meeting_id, participant_label, meeting_at, summary,
-      status, match_method, match_score
+      status, match_method, match_score, source_context
     ) VALUES (
       ${sourceKey}, ${input.meetingId}, ${input.participant.name || input.participant.email},
       ${input.meetingAt.toISOString()}, ${input.summary}, 'review_required',
-      ${result.candidates[0]?.method || null}, ${result.candidates[0]?.score || 0}
+      ${result.candidates[0]?.method || null}, ${result.candidates[0]?.score || 0},
+      ${JSON.stringify({meetingTitle:input.meetingTitle,participant:input.participant,sourceParticipants:input.sourceParticipants})}::jsonb
     )
     ON CONFLICT (source_key) DO UPDATE
     SET participant_label = EXCLUDED.participant_label,
@@ -52,6 +54,7 @@ async function recordReview(sql, input, sourceKey, result) {
         summary = EXCLUDED.summary,
         match_method = EXCLUDED.match_method,
         match_score = EXCLUDED.match_score,
+        source_context = EXCLUDED.source_context,
         updated_at = NOW()
     WHERE crm_granola_note_imports.status = 'review_required'
   `;
@@ -73,17 +76,19 @@ async function importNote(sql, input, sourceKey, result) {
     WITH claimed_import AS (
       INSERT INTO crm_granola_note_imports (
         source_key, meeting_id, contact_id, participant_label, meeting_at,
-        summary, status, match_method, match_score
+        summary, status, match_method, match_score, source_context
       ) VALUES (
         ${sourceKey}, ${input.meetingId}, ${contactId},
         ${input.participant.name || input.participant.email}, ${input.meetingAt.toISOString()},
-        ${input.summary}, 'imported', ${result.method}, ${result.score}
+        ${input.summary}, 'imported', ${result.method}, ${result.score},
+        ${JSON.stringify({meetingTitle:input.meetingTitle,participant:input.participant,sourceParticipants:input.sourceParticipants})}::jsonb
       )
       ON CONFLICT (source_key) DO UPDATE
       SET contact_id = EXCLUDED.contact_id,
           status = 'imported',
           match_method = EXCLUDED.match_method,
           match_score = EXCLUDED.match_score,
+          source_context = EXCLUDED.source_context,
           updated_at = NOW()
       WHERE crm_granola_note_imports.status = 'review_required'
       RETURNING contact_id
@@ -125,9 +130,12 @@ function parseInput(request) {
     company: String(body?.participant?.company || "").trim().slice(0, 200)
   };
   const meetingTitle = String(body?.meetingTitle || "").trim().slice(0, 300);
+  const sourceParticipants = (Array.isArray(body?.sourceParticipants) ? body.sourceParticipants : []).slice(0,100).map(person=>({
+    name:String(person?.name || '').trim().slice(0,200), email:String(person?.email || '').trim().slice(0,320)
+  }));
   const summary = cleanSummary(body?.summary);
   if (!meetingId || !meetingAt || (!participant.name && !participant.email) || !summary) return null;
-  return { meetingId, meetingAt, meetingTitle, participant, summary };
+  return { meetingId, meetingAt, meetingTitle, participant, sourceParticipants, summary };
 }
 
 function createHandler(dependencies = {}) {
@@ -162,9 +170,11 @@ function createHandler(dependencies = {}) {
 
       const contacts = await loadContactsFn(sql);
       const result = matchContact(contacts, input.participant, input.meetingTitle);
-      if (!result.match) {
+      const sourceVerified=hasSourceIdentity(input.participant,input.sourceParticipants);
+      if (!result.match || !sourceVerified) {
         await recordReviewFn(sql, input, sourceKey, result);
-        return response.status(202).json({ status: "review_required", candidates: result.candidates });
+        return response.status(202).json({ status: "review_required", candidates: result.candidates,
+          reason:sourceVerified?'uncertain_contact_match':'missing_source_participant_evidence' });
       }
 
       const imported = await importNoteFn(sql, input, sourceKey, result);

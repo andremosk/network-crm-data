@@ -19,6 +19,16 @@ key is not stored in browser storage; the server issues a signed HttpOnly, Secur
 SameSite=Strict cookie with a bounded expiration. Existing sessions remain valid.
 Clearing cookies, signing out, or rotating the primary access key ends the session.
 
+## Granola Identity Safety
+
+Granola imports require `sourceParticipants: [{name,email}]` copied from the
+meeting's actual participant metadata. A CRM lookup is not source identity
+evidence. If a meeting only names "Eric" and has no external attendees listed,
+the automation must submit that unresolved name without a guessed surname/email;
+the server retains it for review rather than writing a contact note. Conflicting
+full surnames never auto-match, even with a submitted matching email. Source
+metadata and the submitted participant are retained on import receipts for audit.
+
 ## Email Screening
 
 Email screening uses `claude-haiku-5-5`, with low effort for first assessments and
