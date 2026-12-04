@@ -374,17 +374,21 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 
 @media (max-width: 760px) {
   body { min-height: 100dvh; height: 100dvh; }
-  .topbar { height: auto; min-height: 142px; padding: 8px 10px; gap: 7px; display: grid; grid-template-columns: 1fr auto auto; grid-template-rows: auto auto auto; z-index: 10; }
+  .topbar { height: auto; min-height: 0; padding: 6px 10px; gap: 6px; display: grid; grid-template-columns: minmax(0,1fr) 52px 44px 44px; grid-template-rows: 44px 44px; z-index: 10; }
   .logo, .settings-btn { display: none !important; }
-  .view-tabs { grid-column: 1 / -1; grid-row: 1; width: 100%; }
+  .view-tabs { grid-column: 1 / -1; grid-row: 1; width: 100%;height:44px;padding:0; }
   .view-tab { flex: 1; }
-  .view-tab { padding: 6px 9px; }
-  .search-wrap { grid-column: 1 / -1; grid-row: 2; width: 100%; }
-  .mobile-filters-btn { display: inline-flex; grid-column: 1; grid-row: 3; align-items: center; justify-self: start; }
-  #addBtn { grid-column: 3; grid-row: 3; padding-inline: 12px; justify-self: end; }
+  .view-tab { padding: 6px 5px;font-size:11px;white-space:nowrap;min-width:0;min-height:44px; }
+  .search-wrap { grid-column: 1; grid-row: 2; width: 100%;min-width:0; }
+  .search-wrap input { height:44px;font-size:16px;padding-right:7px; }
+  .mobile-filters-btn { display: inline-flex; grid-column: 2; grid-row: 2; align-items: center;justify-content:center;height:44px;padding:0;font-size:11px; }
+  #addBtn { grid-column: 4; grid-row: 2; width:44px;height:44px;padding:0;font-size:0;justify-self:end; }
+  #addBtn::after { content:'+';font-size:24px;line-height:1; }
   .topbar-stat, .topbar > .btn-switch, .topbar > .gh-sync-bar,
   .topbar > .btn-ghost:not(.mobile-filters-btn) { display: none !important; }
-  .topbar > .gh-sync-bar.cloud-active { display: flex !important; grid-column: 2; grid-row: 3; min-width: 0; padding: 5px 8px; }
+  .topbar > .gh-sync-bar.cloud-active { display: flex !important; grid-column: 3; grid-row: 2; min-width:0;width:44px;height:44px;padding:5px;gap:3px;justify-content:center; }
+  .topbar > .gh-sync-bar.cloud-active #ghSyncLabel { font-size:0; }
+  .topbar > .gh-sync-bar.cloud-active::after { content:'⚙';font-size:20px; }
 
   .body-wrap { position: relative; }
   .sidebar { position: fixed; z-index: 45; top: 0; bottom: 0; left: 0; width: min(86vw, 340px); box-shadow: var(--shadow); transform: translateX(-105%); transition: transform 0.2s ease; }
@@ -478,7 +482,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
   <button class="btn btn-ghost" onclick="exportData()">Export</button>
   <button class="btn btn-ghost" onclick="openImportModal()">Import</button>
   <button class="btn btn-switch" onclick="openSwitchModal()" title="Export backup & clear all data">⇄ Switch Dataset</button>
-  <div class="gh-sync-bar" id="ghSyncBar" title="GitHub auto-sync status" onclick="openSettingsModal()" style="cursor:pointer">
+  <div class="gh-sync-bar" id="ghSyncBar" title="Settings and cloud sync status" role="button" tabindex="0" aria-label="Settings and cloud sync status" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSettingsModal()}" onclick="openSettingsModal()" style="cursor:pointer">
     <div class="gh-sync-dot" id="ghSyncDot"></div>
     <span id="ghSyncLabel">No GitHub</span>
   </div>
@@ -1221,6 +1225,8 @@ function switchView(v) {
   document.getElementById('appDetailPanel').classList.remove('open');
   document.getElementById('engagementDetailPanel').classList.remove('open');
   document.getElementById('addBtn').textContent = v==='contacts' ? '+ Add' : v==='apps' ? '+ Add Application' : '+ Add Engagement';
+  document.getElementById('addBtn').setAttribute('aria-label',v==='contacts'?'Add contact':v==='apps'?'Add application':'Add engagement');
+  document.getElementById('addBtn').title=document.getElementById('addBtn').getAttribute('aria-label');
   document.getElementById('searchInput').placeholder = v==='contacts' ? 'Search name, company, notes...' : v==='apps' ? 'Search applications...' : 'Search engagements...';
   document.getElementById('stat3wrap').style.display = v==='contacts' ? '' : 'none';
   if(v==='contacts') renderList(); else if(v==='apps') renderApps(); else renderEngagements();

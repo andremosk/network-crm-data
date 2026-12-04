@@ -15,6 +15,7 @@
   const style = document.createElement('style');
   style.textContent = `
     #engagementsView { overflow:auto; }
+    #engagementsView > * { flex-shrink:0; }
     .eng-view-tools { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:12px 22px;border-bottom:1px solid var(--border);background:var(--surface); }
     .eng-view-tools > div { display:flex;flex-wrap:wrap;gap:6px;align-items:center; }
     .eng-view-tools [aria-pressed=true] { background:var(--accent);color:white; }
@@ -74,7 +75,9 @@
     }
     .eng-list-head,.eng-list-row { display:grid;grid-template-columns:minmax(220px,1.5fr) minmax(150px,.9fr) 132px minmax(220px,1.35fr) 120px;gap:14px;align-items:center;padding:0 22px; }
     .eng-list-head { height:44px;border-bottom:1px solid var(--border);color:var(--muted);font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;position:sticky;top:0;background:var(--bg);z-index:2; }
-    .eng-list-row { min-height:70px;border-bottom:1px solid var(--border);cursor:pointer;background:var(--surface); }
+    .eng-list-row { min-height:70px;height:auto;flex-shrink:0;border-bottom:1px solid var(--border);cursor:pointer;background:var(--surface); }
+    .eng-title-action { border:0;background:none;padding:0;color:inherit;font:inherit;font-weight:inherit;text-align:left;cursor:pointer; }
+    .eng-title-action:focus-visible { outline:2px solid var(--accent);outline-offset:3px; }
     .eng-list-row:hover,.eng-list-row.selected { background:var(--surface2); }
     .eng-title { font-size:13px;font-weight:650;color:var(--text); }
     .eng-subtle { font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
@@ -131,6 +134,33 @@
       .eng-focus-grid,.eng-form-grid { grid-template-columns:1fr; }
       .eng-detail-content { padding:18px 16px 48px; }
       .eng-detail-heading { flex-direction:column; }
+    }
+    @media(max-width:760px) {
+      .eng-view-tools { padding:4px 12px;gap:6px;min-height:48px; }
+      .eng-view-tools .btn { min-height:40px; }
+      #engagementsView { padding-bottom:calc(76px + env(safe-area-inset-bottom)); }
+      .eng-list-row {
+        grid-template-columns:minmax(0,1fr) minmax(128px,150px);
+        grid-template-areas:'title title' 'organization organization' 'milestone milestone' 'date status';
+        align-items:start;gap:7px 12px;padding:14px 14px 12px;line-height:1.45;
+      }
+      .eng-list-row > .eng-row-title { grid-area:title;align-items:flex-start; }
+      .eng-list-row > .eng-row-org { grid-area:organization;white-space:normal;overflow-wrap:anywhere; }
+      .eng-list-row > .eng-row-status { grid-area:status;align-self:center; }
+      .eng-list-row > .eng-row-milestone { grid-area:milestone;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2; }
+      .eng-row-milestone:not(:empty)::before { content:'Next: ';font-weight:600; }
+      .eng-list-row > .eng-row-date { grid-area:date;align-self:center;white-space:normal;font-variant-numeric:tabular-nums; }
+      .eng-row-date.overdue::before { content:'Overdue '; }
+      .eng-row-title .eng-title { font-size:14px;line-height:1.4; }
+      .eng-row-title .eng-subtle { white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.45;margin-top:4px; }
+      .eng-list-status { min-height:44px;padding:8px 10px;line-height:1.25;white-space:normal; }
+      .eng-status-menu button { min-height:44px; }
+      .eng-branch-toggle { flex-basis:44px;height:44px;margin:-7px 0 0 -7px; }
+      .eng-list-child { margin-left:15px;border-left:2px solid #b8d9d2;padding-left:13px; }
+      .eng-child-title { margin-left:0;padding-left:0;border-left:0; }
+      .eng-group-badge { vertical-align:middle;font-size:9px;letter-spacing:0; }
+      .eng-status-undo { position:fixed;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);min-height:44px;padding:3px 8px 3px 13px;border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow);z-index:70;gap:16px;font-size:12px; }
+      body:has(#engagementDetailPanel.open) .eng-status-undo { display:none; }
     }
   `;
   document.head.appendChild(style);
@@ -243,7 +273,7 @@
     renderEngagementSidebar();
     const view = document.getElementById('engagementsView');
     const tools = `<div class="eng-view-tools"><div role="group" aria-label="Engagement view"><button class="btn btn-ghost btn-sm" aria-pressed="${engagementView === 'forecast'}" onclick="setEngagementView('forecast')">Cash flow</button><button class="btn btn-ghost btn-sm" aria-pressed="${engagementView === 'list'}" onclick="setEngagementView('list')">List</button></div>${engagementView === 'forecast' ? '<div><button class="btn btn-ghost btn-sm" onclick="copyEngagementForecast()">Copy recap</button><button class="btn btn-ghost btn-sm" onclick="downloadEngagementForecast()" title="Download cash-flow timeline as CSV">&#8595; CSV</button></div>' : ''}</div>`;
-    const undo = statusUndo ? `<div class="eng-view-tools"><span role="status">Status updated</span><button id="eng-status-undo" class="btn btn-ghost btn-sm" onclick="undoEngagementStatus()">Undo</button></div>` : '';
+    const undo = statusUndo ? `<div class="eng-view-tools eng-status-undo"><span role="status">Status updated</span><button id="eng-status-undo" class="btn btn-ghost btn-sm" onclick="undoEngagementStatus()">Undo</button></div>` : '';
     if (engagementView === 'forecast') {
       displayedForecast = window.EngagementCore.forecastRows(visible, false);
       document.getElementById('statShowing').textContent = displayedForecast.length;
@@ -262,12 +292,12 @@
         const id = esc(String(item.id));
         const title = esc(item.title || 'Untitled engagement');
         const toggle = count ? `<button type="button" id="eng-branch-toggle-${id}" class="btn btn-ghost eng-branch-toggle" aria-expanded="${expanded}" aria-controls="eng-branch-${id}" aria-label="${expanded ? 'Collapse' : 'Expand'} ${title}" onclick="toggleEngagementBranch('${id}')">${expanded ? '&#9662;' : '&#9656;'}</button>` : '';
-        return `<div class="eng-list-row ${item.isGroup ? 'eng-list-group' : ''} ${String(item.id) === String(selectedEngagementId) ? 'selected' : ''}" onclick="if (!event.target.closest('select,button')) openEngagementDetail('${id}')">
-          <div class="eng-branch ${child ? 'eng-child-title' : ''}">${toggle}<div style="min-width:0"><div class="eng-title">${title}${item.isGroup ? `<span class="eng-group-badge">Group${count ? ' · ' + count : ''}</span>` : ''}</div><div class="eng-subtle">${esc(item.currentState || 'No current state yet')}</div></div></div>
-          <div class="eng-subtle">${esc(item.organization || '—')}</div>
-          <div>${contextOnly ? '' : `<button type="button" class="form-input eng-list-status" id="eng-status-${id}" aria-label="Status for ${title}: ${esc(window.EngagementCore.STATUS_LABELS[item.status])}" aria-expanded="false" onclick="openListStatusMenu(this,'${id}')">${esc(window.EngagementCore.STATUS_LABELS[item.status])}<span aria-hidden="true">&#9662;</span></button>`}</div>
-          <div class="eng-subtle">${contextOnly ? '' : esc(item.nextMilestone || 'Needs a next milestone')}</div>
-          <div class="eng-date ${overdue ? 'overdue' : ''}">${contextOnly ? '' : fmtDate(item.nextMilestoneDate)}</div>
+        return `<div class="eng-list-row ${child ? 'eng-list-child' : ''} ${item.isGroup ? 'eng-list-group' : ''} ${String(item.id) === String(selectedEngagementId) ? 'selected' : ''}" onclick="if (!event.target.closest('select,button')) openEngagementDetail('${id}')">
+          <div class="eng-branch eng-row-title ${child ? 'eng-child-title' : ''}">${toggle}<div style="min-width:0"><div class="eng-title"><button type="button" class="eng-title-action" onclick="openEngagementDetail('${id}')">${title}</button>${item.isGroup ? `<span class="eng-group-badge">Group${count ? ' · ' + count : ''}</span>` : ''}</div><div class="eng-subtle">${esc(item.currentState || 'No current state yet')}</div></div></div>
+          <div class="eng-subtle eng-row-org">${esc(item.organization || '—')}</div>
+          <div class="eng-row-status">${contextOnly ? '' : `<button type="button" class="form-input eng-list-status" id="eng-status-${id}" aria-label="Status for ${title}: ${esc(window.EngagementCore.STATUS_LABELS[item.status])}" aria-expanded="false" onclick="openListStatusMenu(this,'${id}')">${esc(window.EngagementCore.STATUS_LABELS[item.status])}<span aria-hidden="true">&#9662;</span></button>`}</div>
+          <div class="eng-subtle eng-row-milestone">${contextOnly ? '' : esc(item.nextMilestone || 'Needs a next milestone')}</div>
+          <div class="eng-date eng-row-date ${overdue ? 'overdue' : ''}">${contextOnly ? '' : fmtDate(item.nextMilestoneDate)}</div>
         </div>`;
     }
   };

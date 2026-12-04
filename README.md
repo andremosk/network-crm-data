@@ -82,6 +82,11 @@ The existing `/api/automation/recent-notes` feed still returns contact notes onl
 
 ## Verification
 
+`node scripts/verify_engagement_mobile.cjs` runs optional Playwright layout and
+interaction checks against fictional engagements at 375, 390, 430, and 1440px.
+Playwright must be available on the Node module path. Screenshots go to `outputs/`;
+the fixture never connects to the CRM database or production API.
+
 ```bash
 npm test
 ```

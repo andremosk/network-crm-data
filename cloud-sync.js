@@ -20,6 +20,7 @@
     bar.className = `gh-sync-bar cloud-active ${state || ''}`.trim();
     dot.className = `gh-sync-dot ${state === 'syncing' ? 'pulse' : ''}`.trim();
     text.textContent = label || (state === 'synced' ? 'Cloud synced' : state === 'error' ? 'Cloud offline' : 'Cloud ready');
+    bar.setAttribute('aria-label', `Settings: ${text.textContent}`);
   }
 
   function showLogin() {
