@@ -4,6 +4,7 @@ const { parseBody } = require("../../lib/text-summaries");
 const { activeEngagements, suggestEngagement } = require("../../lib/sms-routing");
 const { contactStatusPatch } = require('../../lib/review-contact-status');
 const {loadParticipantMatches} = require('../../lib/group-sms');
+const {newContactInput,createSmsContact,clientContact}=require('../../lib/sms-contact-creation');
 
 function noteDate(date) {
   return new Intl.DateTimeFormat("en-US", {
@@ -99,6 +100,14 @@ async function handler(request, response, dependencies) {
       const rows=await sql`SELECT conversation_context FROM crm_text_summaries WHERE id=${id} AND status='pending'`;
       const member=rows[0]?.conversation_context?.members?.find(member=>member.key===key);
       if(!member || !/^(phone:|email:)/.test(key))return response.status(400).json({error:{message:'A phone or email participant in this pending exchange is required.'}});
+      if(body.action==='create') {
+        let data;
+        try {data=newContactInput(body.contact,key);}catch(error){return response.status(400).json({error:{message:error.message}});}
+        const result=await (dependencies.createSmsContact || createSmsContact)(sql,{id,key,data});
+        if(result.status==='stale')return response.status(409).json({error:{message:'This exchange was already reviewed. Refresh Communication Review.'}});
+        if(result.status==='duplicate_candidates')return response.status(409).json({error:{message:'An existing contact may match. Choose the existing profile before creating another.'},candidates:result.candidates.map(clientContact)});
+        return response.status(200).json({status:result.status,participantKey:key,contact:clientContact(result.contact)});
+      }
       const contacts=await sql`SELECT record_id FROM crm_records WHERE record_type='contact' AND record_id=${contactId}
         AND COALESCE(payload->>'deleted','false')<>'true' AND COALESCE(payload->>'archived','false')<>'true'`;
       if(!contacts.length)return response.status(404).json({error:{message:'Active contact not found.'}});

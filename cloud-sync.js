@@ -110,6 +110,22 @@
     });
   }
 
+  window.registerCloudContact = function registerCloudContact(record) {
+    const id=String(record.id);
+    const existing=contacts.find(contact=>String(contact.id)===id);
+    if(!existing) {
+      cloudLocalRevision += 1; // Do not let an older in-flight full pull erase this server-created record.
+      const contact=typeof withFitDefaults==='function'?withFitDefaults(record):record;
+      contacts.push(contact);
+      cloudContactVersions.set(id,Number(record._syncVersion));
+      cloudContactFingerprints.set(id,fingerprint(contact));
+      localStorage.setItem('andre_crm_v2',JSON.stringify(contacts));
+      if(typeof renderList==='function' && currentView==='contacts')renderList();
+      return contact;
+    }
+    return existing;
+  };
+
   async function pullState(initial = false) {
     if (cloudSyncTimer || cloudSaveInFlight || cloudPullInFlight) return;
     if (!initial && localStorage.getItem('andre_crm_local_dirty')) {

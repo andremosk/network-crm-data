@@ -53,6 +53,7 @@
   let pendingProposals = [];
   let pendingCreateKey = null;
   let contactChoices = new Map();
+  const smsCreateCandidates = new Map();
   let emailReviewStatus = null;
   let emailLimits = null;
 
@@ -155,6 +156,10 @@
         .communication-review-fields summary { cursor:pointer; color:var(--muted); font-size:11px; font-weight:700; }
         .communication-review-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; }
         .communication-review-grid .wide { grid-column:1 / -1; }
+        .sms-create-toggle,.sms-create-form .btn { min-height:44px; }
+        .sms-create-form .communication-review-field { display:block;font-size:12px;line-height:1.4;color:var(--muted); }
+        .sms-create-form .form-input { margin-top:4px;min-height:40px;font-size:13px; }
+        .sms-create-form [role=alert] { color:#b74343; }
         .communication-review-field label { display:block; margin-bottom:4px; color:var(--muted); font-size:10px; font-weight:700; text-transform:uppercase; }
         .review-follow-up-presets { display:flex; flex-wrap:wrap; gap:6px; }
         @media (max-width:700px) {
@@ -165,6 +170,7 @@
           .text-review-actions { justify-content:flex-start; }
           .communication-review-grid { grid-template-columns:1fr; }
           .communication-review-grid .wide { grid-column:auto; }
+          .sms-create-form .form-input { min-height:44px;font-size:16px; }
         }
       `;
       document.head.appendChild(style);
@@ -302,7 +308,8 @@
       return `<section class="text-review-section"><div class="text-review-section-title">${escapeHtml(context.title)} · ${items.length} participant update${items.length===1?'':'s'}</div>
         <details class="communication-full-email" open><summary>Participants & contact matches</summary>${context.members.map((member,index)=>{
           const contact=contactById(member.contactId),choice=contact?`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`:'';
-          return `<div class="text-review-row"><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div class="text-review-controls"><input class="form-input" id="smsMemberMatch_${first.id}_${index}" list="textReviewContacts" value="${escapeHtml(choice)}" placeholder="Choose contact" aria-label="Contact for ${escapeHtml(member.label)}"><button class="btn btn-ghost btn-sm" onclick="matchSmsParticipant(${first.id},${index})" title="${/^(phone:|email:)/.test(member.key)?'Confirm participant identity':'No raw number or address in this export'}" ${/^(phone:|email:)/.test(member.key)?'':'disabled'}>Save match</button></div></div>`;
+          const canCreate=!contact && (/^phone:\+[1-9]\d{7,14}$/.test(member.key) || /^email:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.key));
+          return `<div class="text-review-row" id="smsMemberRow_${first.id}_${index}"><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div class="text-review-controls"><input class="form-input" id="smsMemberMatch_${first.id}_${index}" list="textReviewContacts" value="${escapeHtml(choice)}" placeholder="Choose contact" aria-label="Contact for ${escapeHtml(member.label)}"><button class="btn btn-ghost btn-sm" onclick="matchSmsParticipant(${first.id},${index})" title="${/^(phone:|email:)/.test(member.key)?'Confirm participant identity':'No raw number or address in this export'}" ${/^(phone:|email:)/.test(member.key)?'':'disabled'}>Save match</button></div>${canCreate?`<button type="button" class="btn btn-ghost btn-sm sms-create-toggle" id="smsCreateToggle_${first.id}_${index}" style="margin-top:8px" onclick="toggleSmsCreate(${first.id},${index})">+ Create contact</button>`:''}</div>`;
         }).join('')}</details>${items.map(item=>renderSummary(item)).join('')}</section>`;
     }).join('');
   }
@@ -315,7 +322,13 @@
       const contactId=contactChoices.get(document.getElementById(`smsMemberMatch_${id}_${index}`)?.value || '');
       if(contactId==null)throw Error('Choose an existing contact for this participant.');
       await patchReview({resource:'participant',id,participantKey:member.key,contactId:String(contactId)});
-      const contact=contactById(contactId),choice=`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`;
+      applySmsMemberMatch(member,contactById(contactId));
+      window.toast?.('Participant match saved');
+    } catch(error){window.toast?.(error.message);}
+  };
+
+  function applySmsMemberMatch(member,contact) {
+      const contactId=contact.id,choice=`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`;
       // Update only identity controls; do not replace any draft summary editors.
       for(const item of pendingSummaries) {
         const context=item.conversation_context;
@@ -324,6 +337,8 @@
           Object.assign(entry,{contactId:String(contactId),contactName:contact.name,matchMethod:'confirmed'});
           const input=document.getElementById(`smsMemberMatch_${item.id}_${position}`);if(input)input.value=choice;
           const status=document.getElementById(`smsMemberStatus_${item.id}_${position}`);if(status)status.textContent=`Confirmed match · ${entry.messageCount || 0} new message${entry.messageCount===1?'':'s'}`;
+          document.getElementById(`smsCreateToggle_${item.id}_${position}`)?.remove();
+          document.getElementById(`smsCreateForm_${item.id}_${position}`)?.remove();
         });
         if(context?.participantKey===member.key) {
           item.contact_id=String(contactId);
@@ -331,8 +346,70 @@
           const name=document.getElementById(`smsParticipantName_${item.id}`);if(name)name.textContent=contact.name;
         }
       }
-      window.toast?.('Participant match saved');
-    } catch(error){window.toast?.(error.message);}
+  }
+
+  function registerReviewContact(record) {
+    const contact=window.registerCloudContact?window.registerCloudContact(record):contactById(record.id) || (allContacts().push(record),record);
+    const options=document.getElementById('textReviewContacts');if(options)options.innerHTML=buildContactChoices();
+    return contact;
+  }
+
+  window.toggleSmsCreate=function(id,index) {
+    const existing=document.getElementById(`smsCreateForm_${id}_${index}`);
+    if(existing){existing.remove();return;}
+    const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
+    const row=document.getElementById(`smsMemberRow_${id}_${index}`);if(!member || !row)return;
+    const label=String(member.label||'').trim(),name=/^[+\d\s().-]+$/.test(label)||label.includes('@')?'':label;
+    const prefix=`smsCreate_${id}_${index}`,isPhone=member.key.startsWith('phone:');
+    const form=document.createElement('form');form.id=`smsCreateForm_${id}_${index}`;form.className='communication-review-fields sms-create-form';
+    form.setAttribute('aria-label',`Create contact for ${label}`);
+    form.onsubmit=event=>{event.preventDefault();window.createSmsParticipant(id,index);};
+    form.innerHTML=`<strong>New contact</strong><div class="communication-review-grid">
+      <label class="communication-review-field wide">Name<input class="form-input" id="${prefix}_name" maxlength="200" value="${escapeHtml(name)}" required autocomplete="off"></label>
+      ${isPhone?`<label class="communication-review-field">Phone<input class="form-input" value="${escapeHtml(member.key.slice(6))}" readonly></label>`:''}
+      <label class="communication-review-field">Email<input class="form-input" id="${prefix}_email" type="email" maxlength="320" value="${isPhone?'':escapeHtml(member.key.slice(6))}" ${isPhone?'':'readonly'} autocomplete="off"></label>
+      <label class="communication-review-field">Company<input class="form-input" id="${prefix}_company" maxlength="200" autocomplete="off"></label>
+      <label class="communication-review-field">Position<input class="form-input" id="${prefix}_position" maxlength="200" autocomplete="off"></label>
+      <label class="communication-review-field">Relationship<select class="form-input" id="${prefix}_tier"><option value="1">1 — Close</option><option value="2">2 — Good</option><option value="3" selected>3 — Acquaintance</option><option value="4">4 — Weak tie</option></select></label>
+      <label class="communication-review-field wide">Relationship note (optional)<textarea class="form-input" id="${prefix}_note" maxlength="2000" rows="2"></textarea></label></div>
+      <div class="text-review-meta" role="alert" id="${prefix}_error"></div><div class="text-review-actions"><button type="button" class="btn btn-ghost btn-sm" onclick="toggleSmsCreate(${id},${index})">Cancel</button><button type="submit" class="btn btn-primary btn-sm">Create &amp; match</button></div>`;
+    row.append(form);form.querySelector('input').focus();
+  };
+
+  window.createSmsParticipant=async function(id,index) {
+    const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
+    const form=document.getElementById(`smsCreateForm_${id}_${index}`);if(!member || !form || form.dataset.saving)return;
+    if(!form.reportValidity())return;
+    const prefix=`smsCreate_${id}_${index}`,error=document.getElementById(`${prefix}_error`),button=form.querySelector('[type="submit"]');
+    form.dataset.saving='true';button.disabled=true;error.textContent='';
+    const value=field=>document.getElementById(`${prefix}_${field}`).value.trim();
+    try {
+      const data=await patchReview({resource:'participant',action:'create',id,participantKey:member.key,
+        contact:{name:value('name'),email:value('email'),company:value('company'),position:value('position'),tier:Number(value('tier')),note:value('note')}});
+      const contact=registerReviewContact(data.contact);applySmsMemberMatch(member,contact);
+      window.toast?.(data.status==='created'?'Contact created; summary still awaiting review':'Existing contact matched');
+    } catch(err) {
+      error.textContent=err.message;
+      const candidates=err.data?.candidates;
+      if(candidates?.length) {
+        smsCreateCandidates.set(`${id}:${index}`,candidates);
+        candidates.forEach((contact,i)=>{
+          const use=document.createElement('button');use.type='button';use.className='btn btn-ghost btn-sm';Object.assign(use.style,{marginTop:'8px',whiteSpace:'normal',textAlign:'left',maxWidth:'100%'});
+          use.textContent=`Use ${contact.name}${contact.company?' — '+contact.company:''}`;
+          use.onclick=()=>window.useSmsCreateCandidate(id,index,i);error.append(document.createElement('br'),use);
+        });
+      }
+    } finally {delete form.dataset.saving;button.disabled=false;}
+  };
+
+  window.useSmsCreateCandidate=async function(id,index,choice) {
+    const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
+    const candidate=smsCreateCandidates.get(`${id}:${index}`)?.[choice];if(!member || !candidate)return;
+    try {
+      await patchReview({resource:'participant',id,participantKey:member.key,contactId:String(candidate.id)});
+      applySmsMemberMatch(member,registerReviewContact(candidate));smsCreateCandidates.delete(`${id}:${index}`);
+      window.toast?.('Existing contact matched');
+    }catch(error){window.toast?.(error.message);}
   };
 
   function proposalTypeLabel(type) {
@@ -650,7 +727,7 @@
       body: JSON.stringify(body)
     });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || "Could not update Communication Review.");
+    if (!response.ok) {const error=new Error(data.error?.message || "Could not update Communication Review.");error.data=data;throw error;}
     return data;
   }
 

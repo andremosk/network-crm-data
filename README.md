@@ -19,6 +19,18 @@ key is not stored in browser storage; the server issues a signed HttpOnly, Secur
 SameSite=Strict cookie with a bounded expiration. Existing sessions remain valid.
 Clearing cookies, signing out, or rotating the primary access key ends the session.
 
+## Create Contacts From Communication Review
+
+Unmatched group-SMS participants with a real source phone/email have a **Create
+contact** action. Review the name, optional company/title/email, relationship tier
+and optional relationship note, then choose **Create & match**. The server creates
+the profile and remembers the participant mapping atomically; it does not approve
+the SMS summary. Existing name/phone/email candidates require an explicit choice
+instead of silently creating a duplicate. Repeat requests reuse a confirmed map.
+Source handles stay fixed, numeric IDs are allocated in the database (including
+tombstones), and unsaved review drafts are preserved. Tests use temporary SQL
+tables and fictional browser fixtures; no real contact is seeded automatically.
+
 ## Granola Identity Safety
 
 Granola imports require `sourceParticipants: [{name,email}]` copied from the
