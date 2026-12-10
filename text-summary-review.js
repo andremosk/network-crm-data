@@ -349,7 +349,8 @@
   }
 
   function registerReviewContact(record) {
-    const contact=window.registerCloudContact?window.registerCloudContact(record):contactById(record.id) || (allContacts().push(record),record);
+    const contact=window.registerCloudContact?window.registerCloudContact(record):contactById(record.id);
+    if(!contact)throw Error('Contact saved in the cloud. Refresh Network.crm to load the new profile.');
     const options=document.getElementById('textReviewContacts');if(options)options.innerHTML=buildContactChoices();
     return contact;
   }

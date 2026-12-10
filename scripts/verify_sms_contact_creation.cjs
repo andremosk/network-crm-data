@@ -27,6 +27,7 @@ async function main(){
    return route.fulfill({json:{summaries,conversations:[],engagements:[]}});
   });
   await page.goto('https://crm.test/');await page.addScriptTag({content:fs.readFileSync(path.join(root,'text-summary-review.js'),'utf8')});
+  await page.evaluate(()=>{window.registerCloudContact=record=>{const existing=contacts.find(c=>String(c.id)===String(record.id));if(existing)return existing;contacts.push(record);return record;};});
   await page.evaluate(()=>openTextReview());
   await page.locator('#textReviewSummary_91').fill('My edited summary — retain this draft.');
   await page.locator('#smsCreateToggle_91_1').click();
