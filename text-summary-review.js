@@ -309,10 +309,26 @@
         <details class="communication-full-email" open><summary>Participants & contact matches</summary>${context.members.map((member,index)=>{
           const contact=contactById(member.contactId),choice=contact?`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`:'';
           const canCreate=!contact && (/^phone:\+[1-9]\d{7,14}$/.test(member.key) || /^email:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.key));
-          return `<div class="text-review-row" id="smsMemberRow_${first.id}_${index}"><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div class="text-review-controls"><input class="form-input" id="smsMemberMatch_${first.id}_${index}" list="textReviewContacts" value="${escapeHtml(choice)}" placeholder="Choose contact" aria-label="Contact for ${escapeHtml(member.label)}"><button class="btn btn-ghost btn-sm" onclick="matchSmsParticipant(${first.id},${index})" title="${/^(phone:|email:)/.test(member.key)?'Confirm participant identity':'No raw number or address in this export'}" ${/^(phone:|email:)/.test(member.key)?'':'disabled'}>Save match</button></div>${canCreate?`<button type="button" class="btn btn-ghost btn-sm sms-create-toggle" id="smsCreateToggle_${first.id}_${index}" style="margin-top:8px" onclick="toggleSmsCreate(${first.id},${index})">+ Create contact</button>`:''}</div>`;
+          return `<div class="text-review-row" id="smsMemberRow_${first.id}_${index}"><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div id="smsMemberControls_${first.id}_${index}">${renderSmsMemberControls(member,first.id,index,choice)}</div>${canCreate?`<button type="button" class="btn btn-ghost btn-sm sms-create-toggle" id="smsCreateToggle_${first.id}_${index}" style="margin-top:8px" onclick="toggleSmsCreate(${first.id},${index})">+ Create contact</button>`:''}</div>`;
         }).join('')}</details>${items.map(item=>renderSummary(item)).join('')}</section>`;
     }).join('');
   }
+
+  function renderSmsMemberControls(member,id,index,choice,editing=false) {
+    const saved=member.matchMethod==='confirmed' && contactById(member.contactId);
+    const canSave=/^(phone:|email:)/.test(member.key);
+    if(saved && !editing)return `<div class="text-review-controls"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${escapeHtml(choice)} <span class="text-review-meta">· Saved</span></span>${canSave?`<button type="button" class="btn btn-ghost btn-sm" onclick="editSmsParticipant(${id},${index},true)" aria-label="Change match for ${escapeHtml(member.label)}">Change</button>`:''}</div>`;
+    return `<div class="text-review-controls"><input class="form-input" id="smsMemberMatch_${id}_${index}" list="textReviewContacts" value="${escapeHtml(choice)}" placeholder="Choose contact" aria-label="Contact for ${escapeHtml(member.label)}"><button type="button" class="btn btn-ghost btn-sm" onclick="matchSmsParticipant(${id},${index})" title="${canSave?'Confirm participant identity':'No raw number or address in this export'}" ${canSave?'':'disabled'}>Save match</button>${saved?`<button type="button" class="btn btn-ghost btn-sm" onclick="editSmsParticipant(${id},${index},false)">Cancel</button>`:''}</div>`;
+  }
+
+  window.editSmsParticipant=function(id,index,editing) {
+    const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
+    const controls=document.getElementById(`smsMemberControls_${id}_${index}`),contact=contactById(member?.contactId);
+    if(!member || !controls || !contact)return;
+    const choice=`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`;
+    controls.innerHTML=renderSmsMemberControls(member,id,index,choice,editing);
+    if(editing)document.getElementById(`smsMemberMatch_${id}_${index}`)?.focus();
+  };
 
   window.matchSmsParticipant=async function(id,index) {
     try {
@@ -335,7 +351,7 @@
         context?.members?.forEach((entry,position)=>{
           if(entry.key!==member.key)return;
           Object.assign(entry,{contactId:String(contactId),contactName:contact.name,matchMethod:'confirmed'});
-          const input=document.getElementById(`smsMemberMatch_${item.id}_${position}`);if(input)input.value=choice;
+          const controls=document.getElementById(`smsMemberControls_${item.id}_${position}`);if(controls)controls.innerHTML=renderSmsMemberControls(entry,item.id,position,choice);
           const status=document.getElementById(`smsMemberStatus_${item.id}_${position}`);if(status)status.textContent=`Confirmed match · ${entry.messageCount || 0} new message${entry.messageCount===1?'':'s'}`;
           document.getElementById(`smsCreateToggle_${item.id}_${position}`)?.remove();
           document.getElementById(`smsCreateForm_${item.id}_${position}`)?.remove();

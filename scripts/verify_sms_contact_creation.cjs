@@ -20,6 +20,8 @@ async function main(){
    if(route.request().method()==='PATCH'){
     const data=route.request().postDataJSON();requests.push(data);
     if(data.action==='create'&&data.participantKey===members[2].key)return route.fulfill({status:409,json:{error:{message:'An existing contact may match.'},candidates:[dad]}});
+    const member=members.find(m=>m.key===data.participantKey);
+    if(member)Object.assign(member,{contactId:String(data.action==='create'?sam.id:data.contactId),matchMethod:'confirmed'});
     return route.fulfill({json:data.action==='create'?{status:'created',contact:sam}:{status:'matched'}});
    }
    if(p.endsWith('communication-proposals'))return route.fulfill({json:{proposals:[]}});
@@ -30,6 +32,14 @@ async function main(){
   await page.evaluate(()=>{window.registerCloudContact=record=>{const existing=contacts.find(c=>String(c.id)===String(record.id));if(existing)return existing;contacts.push(record);return record;};});
   await page.evaluate(()=>openTextReview());
   await page.locator('#textReviewSummary_91').fill('My edited summary — retain this draft.');
+  const savedRow=page.locator('#smsMemberRow_91_0');
+  assert.ok((await savedRow.textContent()).includes('Saved'));
+  assert.equal(await savedRow.getByRole('button',{name:'Save match',exact:true}).count(),0);
+  await savedRow.getByRole('button',{name:'Change match for Dad',exact:true}).click();
+  await page.locator('#smsMemberMatch_91_0').fill('Discard this edit');
+  await savedRow.getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.ok((await savedRow.textContent()).includes(dad.name));assert.equal(requests.length,0);
+  assert.equal(await page.locator('#textReviewSummary_91').inputValue(),'My edited summary — retain this draft.');
   await page.locator('#smsCreateToggle_91_1').click();
   assert.equal(await page.locator('#smsCreate_91_1_name').inputValue(),'Sam Example');
   assert.equal(await page.locator('#smsCreateForm_91_1 input[readonly]').inputValue(),'+15555550111');
@@ -43,12 +53,22 @@ async function main(){
   assert.ok((await page.locator('#groupContact_91').inputValue()).includes('[101]'));
   assert.equal(await page.evaluate(()=>contacts.length),2);assert.equal(requests.some(r=>r.action==='approve'),false);
   assert.equal(await page.locator('#smsCreateToggle_91_1').count(),0);
+  assert.equal(await page.locator('#smsMemberRow_91_1').getByRole('button',{name:'Save match',exact:true}).count(),0);
   await page.locator('#smsCreateToggle_91_2').click();await page.locator('#smsCreateForm_91_2').getByRole('button',{name:'Create & match',exact:true}).click();
   await page.locator('#smsCreate_91_2_error').getByRole('button',{name:'Use Existing Family Member',exact:true}).click();
   await page.waitForFunction(()=>document.getElementById('smsMemberStatus_91_2')?.textContent.startsWith('Confirmed match'));
   assert.equal(await page.evaluate(()=>contacts.length),2);assert.equal(await page.evaluate(()=>contacts[0].notes),'Preserve existing note');
   assert.equal(await page.locator('#textReviewSummary_91').inputValue(),'My edited summary — retain this draft.');
-  assert.deepEqual(errors,[]);console.log(`PASS ${name}: source-prefilled form, explicit create, draft preservation, no note approval, duplicate reuse`);await page.close();
+  await page.locator('#smsMemberRow_91_1').getByRole('button',{name:'Change match for Sam Example',exact:true}).click();
+  await page.locator('#smsMemberMatch_91_1').fill(`${dad.name} [${dad.id}]`);
+  await page.locator('#smsMemberRow_91_1').getByRole('button',{name:'Save match',exact:true}).click();
+  await page.waitForFunction(()=>!document.getElementById('smsMemberMatch_91_1'));
+  assert.equal(requests.at(-1).contactId,'1');
+  assert.equal(await page.locator('#textReviewSummary_91').inputValue(),'My edited summary — retain this draft.');
+  await page.evaluate(()=>openTextReview());
+  assert.ok((await page.locator('#smsMemberControls_91_1').textContent()).includes(dad.name));
+  assert.equal(await page.locator('#smsMemberMatch_91_1').count(),0);
+  assert.deepEqual(errors,[]);console.log(`PASS ${name}: saved matches, change/cancel, reload, draft preservation, explicit create, duplicate reuse`);await page.close();
  }}finally{await browser.close();}
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
