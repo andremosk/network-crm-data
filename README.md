@@ -21,6 +21,16 @@ Clearing cookies, signing out, or rotating the primary access key ends the sessi
 
 ## Create Contacts From Communication Review
 
+SMS source identities normalize only exporter attachment-folder paths, retaining
+the attachment filename, author, timestamp and full text. The Mac collector keeps
+its existing checkpoints (including compatibility with old receipt hashes), and
+passes individual direct-message sources to the server. Atomic message receipts
+are scoped separately to each direct contact or group thread, so repeat/overlap
+scans cannot claim the same source again. Group imports also canonicalize stored
+legacy evidence; new direct imports retain source evidence for audit. Already
+processed direct messages are context only, not another note. No summaries are
+merged merely because their wording or topic is similar.
+
 Pure fantasy/sports chatter is rejected before group AI assessment when detected,
 and checked again against the speaker's new source messages and proposed summary.
 Athlete retirement/injury news, playoff/draft regrets, league money and hobby AI

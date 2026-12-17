@@ -16,6 +16,60 @@ SPEC.loader.exec_module(MODULE)
 
 
 class MessagesSyncTests(unittest.TestCase):
+    def test_attachment_identity_ignores_folder_changes_but_preserves_content_and_new_replies(self):
+        when = dt.datetime(2026, 12, 14, 23, 26, 6, tzinfo=dt.timezone.utc)
+        old = {"at": when, "sender": "Dan Example", "body": "/Users/example/Library/Messages/Attachments/old/path/IMG_1234.mov\nExample.com"}
+        moved = {**old, "body": old["body"].replace("old/path", "new/folder")}
+        self.assertEqual(MODULE.message_key(old), MODULE.message_key(moved))
+        receipt = {"seen": [MODULE.message_key(old)]}
+        self.assertEqual(MODULE.select_unseen([moved], when, receipt), [])
+        reply = {**moved, "at": when + dt.timedelta(minutes=1), "body": "The client approved the proposal."}
+        self.assertEqual(MODULE.select_unseen([moved, reply], when, receipt), [reply])
+        self.assertNotEqual(MODULE.message_key(old), MODULE.message_key({**moved, "body": moved["body"].replace("1234", "5678")}))
+        legacy = MODULE.conversation_key(MODULE.isoformat(when) + "\n" + old["sender"] + "\n" + old["body"])
+        self.assertEqual(MODULE.select_unseen([old], when, {"seen": [legacy]}), [])
+
+    def test_raw_group_attribution_tolerates_attachment_folder_changes(self):
+        when = dt.datetime(2026, 12, 14, 23, 26, 6, tzinfo=dt.timezone.utc)
+        body = "/Users/example/Library/Messages/Attachments/old/path/IMG_1234.mov\nExample.com"
+        key = (MODULE.isoformat(when), MODULE.conversation_key(MODULE.canonical_message_body(body)))
+        result = MODULE.group_payload([{"at": when, "sender": "Dan Example", "body": body.replace("old/path", "new/folder")}], "Dan & Pat", {key: {"+15555550111"}})
+        self.assertEqual(result["messages"][0]["senderHandle"], "+15555550111")
+
+    def test_direct_rescans_skip_moved_attachments_but_submit_new_reply(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "exporter").touch()
+            (root / "config.json").write_text(json.dumps({"token": "synthetic", "exporter": str(root / "exporter")}))
+            now = dt.datetime.now().astimezone()
+            stamp = (now - dt.timedelta(minutes=10)).strftime("%b %d, %Y  %I:%M:%S %p")
+            reply_stamp = (now - dt.timedelta(minutes=5)).strftime("%b %d, %Y  %I:%M:%S %p")
+            requests, exports = [], []
+            def api(url, token, path, method="GET", payload=None):
+                if method == "GET":
+                    return {"contacts": [{"id": "1", "name": "Cliff Example"}], "conversationDecisions": []}
+                requests.append(payload)
+                return {"status": "pending", "id": "91"}
+            def export(command, **kwargs):
+                exports.append(command)
+                target = Path(command[command.index("--export-path") + 1])
+                body = stamp + "\nCliff Example\n/Users/example/Library/Messages/Attachments/folder" + str(len(exports)) + "/IMG_1234.mov\nThe client project preview.\n"
+                if len(exports) == 3:
+                    body += "\n" + reply_stamp + "\nCliff Example\nThe client approved the proposal.\n"
+                (target / "Cliff Example.txt").write_text(body)
+                return types.SimpleNamespace(returncode=0)
+            args = ["messages_sync.py", "--config", str(root / "config.json"), "--state", str(root / "state.json"),
+                    "--receipts", str(root / "receipts.json"), "--unmatched-report", str(root / "unmatched.json")]
+            with patch("sys.argv", args), patch.object(MODULE, "api_request", side_effect=api), patch.object(MODULE.subprocess, "run", side_effect=export):
+                MODULE.main()
+                MODULE.main()
+                self.assertEqual(len(requests), 1)
+                MODULE.main()
+            self.assertEqual(len(requests), 2)
+            self.assertEqual(requests[1]["messageCount"], 1)
+            self.assertEqual(requests[1]["messages"][0]["body"], "The client approved the proposal.")
+            self.assertFalse(requests[1]["messages"][0]["isSelf"])
+
     def test_confirmed_group_number_match_is_reused_for_direct_sms(self):
         contacts = [{"id": "1", "name": "Dan Example", "phone": ""}, {"id": "2", "name": "Old Number Owner", "phone": "+15555550111"}]
         indexes = MODULE.build_indexes(contacts, [{"participant_key": "phone:+15555550111", "contact_id": "1"}])

@@ -10,6 +10,7 @@ const {
   normalizePhone,
   parseBody,
   sourceKeyFor,
+  directSmsMessages,
   summarizeTranscript,
   isSkipSummary,
   validDate
@@ -87,6 +88,19 @@ function createHandler(dependencies = {}) {
   return (request, response) => handler(request, response, dependencies);
 }
 
+async function saveDirectSummary(sql,{contactId,sourceKey,summary,messages}) {
+  const context={smsIdentityVersion:2,sourceMessageIds:messages.map(message=>message.id),evidenceMessages:messages};
+  return sql`WITH claimed AS (
+    INSERT INTO crm_sms_message_claims(scope,message_id,sender_key)
+    SELECT ${'direct:'+contactId},m.id,m.sender_key
+    FROM jsonb_to_recordset(${JSON.stringify(messages.map(message=>({id:message.id,sender_key:message.senderKey})))}::jsonb) m(id text,sender_key text)
+    ON CONFLICT DO NOTHING RETURNING message_id
+  ) INSERT INTO crm_text_summaries(contact_id,source_key,summary,conversation_started_at,conversation_ended_at,message_count,conversation_context)
+    SELECT ${String(contactId)},${sourceKey},${summary},${messages[0].at}::timestamptz,${messages.at(-1).at}::timestamptz,${messages.length},${JSON.stringify(context)}::jsonb
+    WHERE EXISTS (SELECT 1 FROM claimed)
+    ON CONFLICT (source_key) DO NOTHING RETURNING id`;
+}
+
 async function handler(request, response, dependencies) {
   response.setHeader('Cache-Control','private, no-store');
   if (!(dependencies.auth || messagesTokenIsValid)(getBearerToken(request))) {
@@ -114,7 +128,7 @@ async function handler(request, response, dependencies) {
       const accepted = await recordUnmatchedConversations(sql, body);
       return response.status(200).json({ status: "recorded", accepted });
     }
-    const transcript = cleanTranscript(body.transcript);
+    let transcript = cleanTranscript(body.transcript);
     const startedAt = validDate(body.startedAt);
     const endedAt = validDate(body.endedAt);
     const messageCount = Math.max(0, Math.min(Number(body.messageCount) || 0, 1000));
@@ -147,17 +161,32 @@ async function handler(request, response, dependencies) {
     `;
     if (!isGroup && !contacts.length) return response.status(404).json({ error: { message: "Contact not found." } });
 
+    let sourceMessages,priorContext='';
+    try {sourceMessages=directSmsMessages(body.messages,body.contactId);}catch(error){return response.status(400).json({error:{message:error.message}});}
+    if(sourceMessages.length) {
+      if(sourceMessages.some(message=>new Date(message.at)<startedAt || new Date(message.at)>endedAt))return response.status(400).json({error:{message:'SMS source messages must be inside the stated time window.'}});
+      const claimed=await sql`SELECT message_id FROM crm_sms_message_claims
+        WHERE scope=${'direct:'+body.contactId} AND message_id=ANY(${sourceMessages.map(message=>message.id)}::text[])`;
+      const seen=new Set(claimed.map(row=>row.message_id));
+      priorContext=sourceMessages.filter(message=>seen.has(message.id)).map(message=>`${message.at}\n${message.senderKey==='self'?'Andre':contacts[0].payload.name || 'Contact'}: ${message.body}`).join('\n\n').slice(-6000);
+      sourceMessages=sourceMessages.filter(message=>!seen.has(message.id));
+      if(!sourceMessages.length)return response.status(200).json({status:'duplicate'});
+      transcript=sourceMessages.map(message=>`${message.at}\n${message.senderKey==='self'?'Andre':contacts[0].payload.name || 'Contact'}: ${message.body}`).join('\n\n');
+    }
+
     const contactName = isGroup ? group.title : contacts[0].payload.name || "Unknown contact";
     const engagementRows = isGroup ? [] : await sql`SELECT record_id, payload FROM crm_records WHERE record_type = 'engagement'`;
     const engagements = activeEngagements(engagementRows.map(row => ({ ...row.payload, id: row.record_id })));
     const engagementId = isGroup ? null : suggestEngagement({ ...contacts[0].payload, id: contacts[0].record_id }, transcript, engagements);
     const engagement = engagements.find(item => String(item.id) === engagementId);
-    const summary = await (dependencies.summarizeTranscript || summarizeTranscript)({ contactName, transcript, startedAt, endedAt, engagement, group });
+    const summary = await (dependencies.summarizeTranscript || summarizeTranscript)({ contactName, transcript, startedAt, endedAt, engagement, group,priorContext });
     if (!summary || isSkipSummary(summary)) {
       return response.status(200).json({ status: "skipped" });
     }
 
-    const inserted = await sql`
+    const inserted = sourceMessages.length?await saveDirectSummary(sql,{
+      contactId:body.contactId,sourceKey:sourceKeyFor(`direct:${body.contactId}\n${sourceMessages.map(message=>message.id).sort().join('\n')}`),summary,messages:sourceMessages
+    }):await sql`
       INSERT INTO crm_text_summaries (
         contact_id, source_key, summary, conversation_started_at,
         conversation_ended_at, message_count, conversation_context
@@ -178,3 +207,4 @@ async function handler(request, response, dependencies) {
 }
 module.exports = createHandler();
 module.exports.createHandler = createHandler;
+module.exports.saveDirectSummary = saveDirectSummary;

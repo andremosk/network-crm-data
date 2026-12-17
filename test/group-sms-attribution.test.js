@@ -166,19 +166,20 @@ test('an ungrounded first assessment gets one stronger-model attempt before any 
 
 test('group receipts and participant proposals persist atomically; legacy pending noise is superseded, reviewed records are preserved', {skip:!process.env.CRM_SQL_INTEGRATION},async()=>{
   const {neon}=require('@neondatabase/serverless');const db=neon(process.env.DATABASE_URL),p=prepared();
-  const context={isGroup:true,threadKey:body.threadKey,analysisVersion:2,participantKey:p.members[0].key,members:p.members};
+  const context={isGroup:true,threadKey:body.threadKey,analysisVersion:2,participantKey:p.members[0].key,members:p.members,evidenceMessages:p.messages};
   const args={sourceKey:'root',threadKey:body.threadKey,messages:p.messages,startedAt:p.messages[0].at,endedAt:p.messages[1].at,
     drafts:[{contact_id:'1',source_key:'child-dan',summary:'Dan agreed to an intro.',context,started_at:p.messages[0].at,ended_at:p.messages[1].at}]};
   let op;await saveGroup(async(strings,...values)=>{op={text:strings.reduce((out,part,i)=>out+(i?'$'+i:'')+part,''),values};return [];},args);
   const results=await db.transaction([
     db.query("CREATE TEMP TABLE crm_text_group_receipts (source_key text PRIMARY KEY,thread_key text,message_ids jsonb) ON COMMIT DROP"),
+    db.query("CREATE TEMP TABLE crm_sms_message_claims (scope text,message_id text,sender_key text,PRIMARY KEY(scope,message_id)) ON COMMIT DROP"),
     db.query("CREATE TEMP TABLE crm_text_summaries (id BIGSERIAL PRIMARY KEY,contact_id text,source_key text UNIQUE,summary text,conversation_started_at timestamptz,conversation_ended_at timestamptz,message_count int,conversation_context jsonb,status text DEFAULT 'pending',reviewed_at timestamptz) ON COMMIT DROP"),
     db.query("INSERT INTO crm_text_summaries (source_key,summary,conversation_started_at,conversation_ended_at,conversation_context,status) VALUES ('old-pending','routine', $1::timestamptz,$2::timestamptz,$3::jsonb,'pending'),('old-approved','approved', $1::timestamptz,$2::timestamptz,$3::jsonb,'approved')",[args.startedAt,args.endedAt,JSON.stringify({isGroup:true,threadKey:body.threadKey})]),
     db.query(op.text,op.values),db.query(op.text,op.values),
     db.query('SELECT source_key,status FROM crm_text_summaries ORDER BY id')
   ]);
-  assert.equal(results[3][0].inserted,1);assert.equal(results[4][0].claimed,0);
-  assert.deepEqual(results[5],[{source_key:'old-pending',status:'dismissed'},{source_key:'old-approved',status:'approved'},{source_key:'child-dan',status:'pending'}]);
+  assert.equal(results[4][0].inserted,1);assert.equal(results[5][0].claimed,0);
+  assert.deepEqual(results[6],[{source_key:'old-pending',status:'dismissed'},{source_key:'old-approved',status:'approved'},{source_key:'child-dan',status:'pending'}]);
 });
 
 test('participant approval writes only the chosen contact and remembers its number atomically, once', {skip:!process.env.CRM_SQL_INTEGRATION},async()=>{

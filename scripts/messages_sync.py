@@ -211,7 +211,15 @@ def conversation_key(value):
 
 
 def message_key(message):
-    return conversation_key(isoformat(message["at"]) + "\n" + message["sender"] + "\n" + message["body"])
+    return conversation_key(isoformat(message["at"]) + "\n" + message["sender"] + "\n" + canonical_message_body(message["body"]))
+
+
+def canonical_message_body(value):
+    return re.sub(
+        r"^/(?:Users/[^/\n]+/Library/Messages/Attachments|private/var/mobile/Library/SMS/Attachments|var/mobile/Library/SMS/Attachments)/(?:[^/\n]+/)*([^/\n]+)$",
+        lambda match: "[attachment:" + match.group(1) + "]",
+        str(value or "").replace("\r\n", "\n"), flags=re.MULTILINE,
+    )
 
 
 def select_unseen(messages, since, receipt):
@@ -220,7 +228,8 @@ def select_unseen(messages, since, receipt):
     if receipt is None:
         return [item for item in messages if item["at"] > since]
     seen = set(receipt.get("seen", []))
-    return [item for item in messages if message_key(item) not in seen]
+    return [item for item in messages if message_key(item) not in seen and
+            conversation_key(isoformat(item["at"]) + "\n" + item["sender"] + "\n" + item["body"]) not in seen]
 
 
 def address_handles(value):
@@ -251,7 +260,7 @@ def raw_group_index(command, folder):
     index = {}
     for path in raw_folder.rglob("*.txt"):
         for message in parse_export(path.read_text(encoding="utf-8", errors="replace")):
-            key = (isoformat(message["at"]), conversation_key(message["body"]))
+            key = (isoformat(message["at"]), conversation_key(canonical_message_body(message["body"])))
             index.setdefault(key, set()).add(message["sender"])
     return index
 
@@ -283,7 +292,7 @@ def group_payload(messages, stem, raw_index):
             if len(found) == 1:
                 handle = found[0]
             else:
-                candidates = raw_index.get((isoformat(message["at"]), conversation_key(message["body"])), set())
+                candidates = raw_index.get((isoformat(message["at"]), conversation_key(canonical_message_body(message["body"]))), set())
                 handles = {sender for sender in candidates if participant_identity(sender).startswith(("phone:", "email:"))}
                 if len(handles) == 1:
                     handle = next(iter(handles))
@@ -432,7 +441,7 @@ def main():
                 payload = {
                     "isGroup": True, "threadKey": key, "threadTitle": stem,
                     "participants": other_senders,
-                    "sourceKey": conversation_key("group\n" + key + "\n" + transcript),
+                    "sourceKey": conversation_key("group\n" + key + "\n" + "\n".join(message_key(item) for item in messages)),
                     "startedAt": isoformat(messages[0]["at"]), "endedAt": isoformat(messages[-1]["at"]),
                     "messageCount": len(messages), "transcript": transcript,
                     **attributed,
@@ -479,7 +488,11 @@ def main():
                 "{}\n{}: {}".format(item["at"].isoformat(), item["sender"], item["body"])
                 for item in messages
             )[-24000:]
-            fingerprint = hashlib.sha256((str(contact["id"]) + "\n" + transcript).encode("utf-8")).hexdigest()
+            fingerprint = conversation_key(str(contact["id"]) + "\n" + "\n".join(message_key(item) for item in messages))
+            source_messages = [{"at": isoformat(item["at"]), "isSelf": normalize_name(item["sender"]) == normalize_name(SELF_NAME),
+                                "body": item["body"]} for item in messages]
+            if len(source_messages) > 300 or sum(len(item["body"]) for item in source_messages) > 24000:
+                raise RuntimeError("Direct SMS exceeds the source-message window; no checkpoint advanced.")
             if args.dry_run:
                 continue
             response = api_request(base_url, token, "/api/automation/text-summaries", "POST", {
@@ -489,6 +502,7 @@ def main():
                 "endedAt": isoformat(messages[-1]["at"]),
                 "messageCount": len(messages),
                 "transcript": transcript,
+                "messages": source_messages,
             })
             outcome = response.get("status")
             if outcome not in ("pending", "duplicate", "skipped"):
