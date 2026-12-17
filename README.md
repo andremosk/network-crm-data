@@ -21,6 +21,14 @@ Clearing cookies, signing out, or rotating the primary access key ends the sessi
 
 ## Create Contacts From Communication Review
 
+Pure fantasy/sports chatter is rejected before group AI assessment when detected,
+and checked again against the speaker's new source messages and proposed summary.
+Athlete retirement/injury news, playoff/draft regrets, league money and hobby AI
+betting tools are not CRM opportunities. Separate concrete work offers, client
+needs, introductions and meaningful unrelated personal updates remain eligible.
+The review GET also hides matching legacy pending noise without deleting records
+or modifying any previously approved contact/engagement notes.
+
 SMS review rechecks pending identities against current saved matches and active
 contact phone/email fields on every load. Resolved participants are collapsed;
 only new, name-suggested, or ambiguous identities request confirmation. A name-only

@@ -1,6 +1,6 @@
 const { hasValidSession } = require("../../lib/crm-auth");
 const { ensureSchema, getSql } = require("../../lib/crm-db");
-const { parseBody } = require("../../lib/text-summaries");
+const { parseBody, isFilteredSmsReview } = require("../../lib/text-summaries");
 const { activeEngagements, suggestEngagement } = require("../../lib/sms-routing");
 const { contactStatusPatch } = require('../../lib/review-contact-status');
 const {loadParticipantMatches,matchMembers,participantKey} = require('../../lib/group-sms');
@@ -59,7 +59,7 @@ async function handler(request, response, dependencies) {
     const sql = sqlFactory();
     await schema(sql);
     if (request.method === 'GET') {
-      const summaries = await sql`
+      const pending = await sql`
         SELECT id, contact_id, summary, conversation_started_at,
                conversation_ended_at, message_count, created_at, conversation_context
         FROM crm_text_summaries
@@ -67,6 +67,7 @@ async function handler(request, response, dependencies) {
         ORDER BY conversation_ended_at DESC
         LIMIT 250
       `;
+      const summaries=pending.filter(item=>!isFilteredSmsReview(item));
       const conversations = await sql`
         SELECT conversation_key, participant_label, latest_message_at, created_at
         FROM crm_text_conversations
