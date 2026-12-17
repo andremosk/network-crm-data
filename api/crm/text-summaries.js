@@ -3,7 +3,7 @@ const { ensureSchema, getSql } = require("../../lib/crm-db");
 const { parseBody } = require("../../lib/text-summaries");
 const { activeEngagements, suggestEngagement } = require("../../lib/sms-routing");
 const { contactStatusPatch } = require('../../lib/review-contact-status');
-const {loadParticipantMatches} = require('../../lib/group-sms');
+const {loadParticipantMatches,matchMembers,participantKey} = require('../../lib/group-sms');
 const {newContactInput,createSmsContact,clientContact}=require('../../lib/sms-contact-creation');
 
 function noteDate(date) {
@@ -26,6 +26,20 @@ function escapeHtml(value) {
 
 function createHandler(dependencies = {}) {
   return (request, response) => handler(request, response, dependencies);
+}
+
+async function loadReviewContacts(sql) {
+  const rows=await sql`SELECT record_id, jsonb_build_object(
+    'name',payload->'name','company',payload->'company','phone',payload->'phone',
+    'email',payload->'email','emailAliases',payload->'emailAliases','smsAliases',payload->'smsAliases') AS payload
+    FROM crm_records WHERE record_type='contact'
+      AND COALESCE(payload->>'deleted','false')<>'true' AND COALESCE(payload->>'archived','false')<>'true'`;
+  return rows.map(row=>({...row.payload,id:String(row.record_id)}));
+}
+
+function canRememberMember(member) {
+  return member && (/^(phone:|email:)/.test(member.key) ||
+    (member.key===participantKey('',member.label) && String(member.label || '').trim().split(/\s+/).length>=2));
 }
 
 async function handler(request, response, dependencies) {
@@ -64,24 +78,18 @@ async function handler(request, response, dependencies) {
       const engagements = activeEngagements(engagementRows.map(row => ({ ...row.payload, id: row.record_id })));
       const hasAttribution=summaries.some(item=>item.conversation_context?.analysisVersion===2);
       const matches=hasAttribution?await loadParticipantMatches(sql):[];
-      const relevantKeys=new Set(summaries.flatMap(item=>(item.conversation_context?.members || []).map(member=>member.key)));
       const contactIds = [...new Set([...summaries.filter(item => item.contact_id != null).map(item => String(item.contact_id)),
-        ...summaries.flatMap(item=>(item.conversation_context?.members || []).map(member=>member.contactId).filter(Boolean)),
-        ...matches.filter(match=>relevantKeys.has(match.participant_key)).map(match=>String(match.contact_id))])];
-      const contactRows = contactIds.length ? await sql`SELECT record_id, payload FROM crm_records
+        ...summaries.flatMap(item=>(item.conversation_context?.members || []).map(member=>member.contactId).filter(Boolean))])];
+      const contactRows = !hasAttribution && contactIds.length ? await sql`SELECT record_id, payload FROM crm_records
         WHERE record_type = 'contact' AND record_id = ANY(${contactIds}::text[])
           AND COALESCE(payload->>'deleted','false')<>'true' AND COALESCE(payload->>'archived','false')<>'true'` : [];
-      const contacts = new Map(contactRows.map(row => [String(row.record_id), { ...row.payload, id: row.record_id }]));
+      const reviewContacts=hasAttribution?await loadReviewContacts(sql):contactRows.map(row=>({...row.payload,id:String(row.record_id)}));
+      const contacts = new Map(reviewContacts.map(contact=>[contact.id,contact]));
       return response.status(200).json({
         summaries: summaries.map(item => {
           const context=item.conversation_context;
           if(context?.analysisVersion===2) {
-            const members=context.members.map(member=>{
-              const saved=matches.find(match=>match.participant_key===member.key);
-              const id=String(saved?.contact_id || member.contactId || '');
-              const contact=contacts.get(id);
-              return {...member,contactId:contact?id:null,contactName:contact?.name || '',matchMethod:contact?(saved?'confirmed':member.matchMethod):'unmatched'};
-            });
+            const members=matchMembers(context.members,reviewContacts,matches);
             const actor=members.find(member=>member.key===context.participantKey);
             return {...item,contact_id:actor?.contactId || null,conversation_context:{...context,members},
               suggested_engagement_id:actor?.contactId?suggestEngagement(contacts.get(actor.contactId),item.summary,engagements):null};
@@ -99,8 +107,9 @@ async function handler(request, response, dependencies) {
       if(!Number.isSafeInteger(id) || id<1)return response.status(400).json({error:{message:'A pending group update is required.'}});
       const rows=await sql`SELECT conversation_context FROM crm_text_summaries WHERE id=${id} AND status='pending'`;
       const member=rows[0]?.conversation_context?.members?.find(member=>member.key===key);
-      if(!member || !/^(phone:|email:)/.test(key))return response.status(400).json({error:{message:'A phone or email participant in this pending exchange is required.'}});
+      if(!canRememberMember(member))return response.status(400).json({error:{message:'A participant with a number, address, or full name in this pending exchange is required.'}});
       if(body.action==='create') {
+        if(!/^(phone:|email:)/.test(key))return response.status(400).json({error:{message:'A phone or email participant is required to create a contact.'}});
         let data;
         try {data=newContactInput(body.contact,key);}catch(error){return response.status(400).json({error:{message:error.message}});}
         const result=await (dependencies.createSmsContact || createSmsContact)(sql,{id,key,data});
@@ -116,7 +125,8 @@ async function handler(request, response, dependencies) {
         ON CONFLICT (participant_key) DO UPDATE SET contact_id=EXCLUDED.contact_id,updated_at=NOW() RETURNING contact_id
       ) UPDATE crm_text_summaries SET contact_id=(SELECT contact_id FROM saved)
         WHERE status='pending' AND conversation_context->>'participantKey'=${key} AND conversation_context->>'analysisVersion'='2'`;
-      return response.status(200).json({status:'matched',participantKey:key,contactId});
+      const members=matchMembers(rows[0].conversation_context.members,await loadReviewContacts(sql),await loadParticipantMatches(sql));
+      return response.status(200).json({status:'matched',participantKey:key,contactId,members});
     }
     if (body?.resource === 'conversation') {
       const key = String(body.key || "").toLowerCase();

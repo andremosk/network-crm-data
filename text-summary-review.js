@@ -274,14 +274,14 @@
         <div>
           <div class="text-review-name" id="smsParticipantName_${item.id}">${escapeHtml(participant?participant.contactName || participant.label:group ? group.title : contact?.name || "CRM contact")}</div>
           <div class="text-review-meta">${escapeHtml(formatDate(item.conversation_ended_at))} · ${participant?(group.evidenceMessages || []).length:Number(item.message_count) || 0} ${participant?'source messages':'messages'}</div>
-          ${participant?`<div class="text-review-meta">${escapeHtml(participant.handle || participant.label)} · ${smsMatchLabel(participant.matchMethod)}</div>`:group ? `<div class="text-review-meta">Speakers: ${escapeHtml(group.participants.join(', '))}</div>` : ''}
+          ${participant?`<div class="text-review-meta" id="smsParticipantStatus_${item.id}">${escapeHtml(participant.handle || participant.label)} · ${smsMatchLabel(participant.matchMethod)}</div>`:group ? `<div class="text-review-meta">Speakers: ${escapeHtml(group.participants.join(', '))}</div>` : ''}
           <div class="communication-review-labels"><span class="communication-review-label">${group ? 'Group SMS' : 'SMS'}</span></div>
         </div>
         <div class="text-review-contact">${group ? 'Choose destination' : 'Ready for Notes'}</div>
       </div>
       ${destinationControl(item)}
       <div class="communication-review-grid" data-review-contact-status style="${destinationFor(item) === 'contact' ? '' : 'display:none'}">${statusControls(`sms:${item.id}`, `${prefix}_${item.id}`, contact)}</div>
-      ${participant && /^(phone:|email:)/.test(participant.key)?`<label class="text-review-meta"><input type="checkbox" id="rememberSmsParticipant_${item.id}" checked> Remember number/address match when saving to contact</label>`:''}
+      ${participant && !isResolvedSmsMember(participant) && /^(phone:|email:)/.test(participant.key)?`<label class="text-review-meta"><input type="checkbox" id="rememberSmsParticipant_${item.id}" checked> Remember number/address match when saving to contact</label>`:''}
       ${participant?`<details class="communication-full-email"><summary>Messages used for this update</summary>${(group.evidenceMessages || []).map(message=>`<div class="communication-review-evidence"><strong>${escapeHtml(message.senderKey==='self'?'Andre':group.members.find(member=>member.key===message.senderKey)?.contactName || message.senderLabel)}</strong><div class="text-review-meta">${escapeHtml(formatDate(message.at))}</div><div class="communication-email-body">${escapeHtml(message.body)}</div></div>`).join('')}</details>`:''}
       <textarea class="text-review-summary" id="${prefix}_${item.id}" aria-label="Edit text summary">${escapeHtml(item.summary)}</textarea>
       <div class="text-review-actions">
@@ -292,7 +292,15 @@
   }
 
   function smsMatchLabel(method) {
-    return ({confirmed:'Confirmed match',number_or_email:'Phone / email match',name:'Name suggestion',ambiguous:'Ambiguous match',unmatched:'Needs a match'})[method] || 'Needs a match';
+    return ({confirmed:'Confirmed match',number_or_email:'Phone / email match',thread_alias:'Matched in this conversation',name:'Name suggestion',ambiguous:'Ambiguous match',unmatched:'Needs a match'})[method] || 'Needs a match';
+  }
+
+  function isResolvedSmsMember(member) {
+    return ['confirmed','number_or_email','thread_alias'].includes(member.matchMethod) && !!member.contactId;
+  }
+
+  function canSaveSmsMember(member) {
+    return /^(phone:|email:)/.test(member.key) || (/^label:[a-f0-9]{64}$/.test(member.key) && String(member.label || '').trim().split(/\s+/).length>=2);
   }
 
   function renderSmsGroups() {
@@ -305,25 +313,30 @@
     return [...groups.values()].map(items=>{
       const first=items[0],context=first.conversation_context;
       if(context?.analysisVersion!==2)return items.map(item=>renderSummary(item)).join('');
-      return `<section class="text-review-section"><div class="text-review-section-title">${escapeHtml(context.title)} · ${items.length} participant update${items.length===1?'':'s'}</div>
-        <details class="communication-full-email" open><summary>Participants & contact matches</summary>${context.members.map((member,index)=>{
+      const rows=context.members.map((member,index)=>{
           const contact=contactById(member.contactId),choice=contact?`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`:'';
-          const canCreate=!contact && (/^phone:\+[1-9]\d{7,14}$/.test(member.key) || /^email:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.key));
-          return `<div class="text-review-row" id="smsMemberRow_${first.id}_${index}"><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div id="smsMemberControls_${first.id}_${index}">${renderSmsMemberControls(member,first.id,index,choice)}</div>${canCreate?`<button type="button" class="btn btn-ghost btn-sm sms-create-toggle" id="smsCreateToggle_${first.id}_${index}" style="margin-top:8px" onclick="toggleSmsCreate(${first.id},${index})">+ Create contact</button>`:''}</div>`;
-        }).join('')}</details>${items.map(item=>renderSummary(item)).join('')}</section>`;
+          const canCreate=!member.contactId && (/^phone:\+[1-9]\d{7,14}$/.test(member.key) || /^email:[^\s@]+@[^\s@]+\.[^\s@]+$/.test(member.key));
+          return {member,html:`<div class="text-review-row" id="smsMemberRow_${first.id}_${index}" ${member.aliasOf?'hidden':''}><strong>${escapeHtml(member.label)}</strong>${member.handle && member.handle!==member.label?` <span class="text-review-meta">${escapeHtml(member.handle)}</span>`:''}<div class="text-review-meta" id="smsMemberStatus_${first.id}_${index}">${smsMatchLabel(member.matchMethod)} · ${member.messageCount || 0} new message${member.messageCount===1?'':'s'}</div><div id="smsMemberControls_${first.id}_${index}">${renderSmsMemberControls(member,first.id,index,choice)}</div>${canCreate?`<button type="button" class="btn btn-ghost btn-sm sms-create-toggle" id="smsCreateToggle_${first.id}_${index}" style="margin-top:8px" onclick="toggleSmsCreate(${first.id},${index})">+ Create contact</button>`:''}</div>`};
+        });
+      const needs=rows.filter(row=>!isResolvedSmsMember(row.member)),known=rows.filter(row=>isResolvedSmsMember(row.member));
+      return `<section class="text-review-section"><div class="text-review-section-title">${escapeHtml(context.title)} · ${items.length} participant update${items.length===1?'':'s'}</div>
+        <details class="communication-full-email" id="smsNeedsPanel_${first.id}" open ${needs.length?'':'hidden'}><summary id="smsNeedsTitle_${first.id}">Confirm participants (${needs.length})</summary><div id="smsNeeds_${first.id}">${needs.map(row=>row.html).join('')}</div></details>
+        <details class="communication-full-email" id="smsKnownPanel_${first.id}" ${known.length?'':'hidden'}><summary id="smsKnownTitle_${first.id}">Matched participants (${known.filter(row=>!row.member.aliasOf).length})</summary><div id="smsKnown_${first.id}">${known.map(row=>row.html).join('')}</div></details>
+        ${items.map(item=>renderSummary(item)).join('')}</section>`;
     }).join('');
   }
 
   function renderSmsMemberControls(member,id,index,choice,editing=false) {
-    const saved=member.matchMethod==='confirmed' && contactById(member.contactId);
-    const canSave=/^(phone:|email:)/.test(member.key);
+    const saved=isResolvedSmsMember(member);
+    if(!choice && member.contactId)choice=`${member.contactName || member.label} [${member.contactId}]`;
+    const canSave=canSaveSmsMember(member);
     if(saved && !editing)return `<div class="text-review-controls"><span style="flex:1;min-width:0;overflow-wrap:anywhere">${escapeHtml(choice)} <span class="text-review-meta">· Saved</span></span>${canSave?`<button type="button" class="btn btn-ghost btn-sm" onclick="editSmsParticipant(${id},${index},true)" aria-label="Change match for ${escapeHtml(member.label)}">Change</button>`:''}</div>`;
     return `<div class="text-review-controls"><input class="form-input" id="smsMemberMatch_${id}_${index}" list="textReviewContacts" value="${escapeHtml(choice)}" placeholder="Choose contact" aria-label="Contact for ${escapeHtml(member.label)}"><button type="button" class="btn btn-ghost btn-sm" onclick="matchSmsParticipant(${id},${index})" title="${canSave?'Confirm participant identity':'No raw number or address in this export'}" ${canSave?'':'disabled'}>Save match</button>${saved?`<button type="button" class="btn btn-ghost btn-sm" onclick="editSmsParticipant(${id},${index},false)">Cancel</button>`:''}</div>`;
   }
 
   window.editSmsParticipant=function(id,index,editing) {
     const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
-    const controls=document.getElementById(`smsMemberControls_${id}_${index}`),contact=contactById(member?.contactId);
+    const controls=document.getElementById(`smsMemberControls_${id}_${index}`),contact=contactById(member?.contactId) || (member?.contactId?{id:member.contactId,name:member.contactName || member.label}:null);
     if(!member || !controls || !contact)return;
     const choice=`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`;
     controls.innerHTML=renderSmsMemberControls(member,id,index,choice,editing);
@@ -333,33 +346,54 @@
   window.matchSmsParticipant=async function(id,index) {
     try {
       const member=pendingSummaries.find(item=>Number(item.id)===Number(id))?.conversation_context?.members?.[index];
-      if(!member || !/^(phone:|email:)/.test(member.key))return;
+      if(!member || !canSaveSmsMember(member))return;
       buildContactChoices();
       const contactId=contactChoices.get(document.getElementById(`smsMemberMatch_${id}_${index}`)?.value || '');
       if(contactId==null)throw Error('Choose an existing contact for this participant.');
-      await patchReview({resource:'participant',id,participantKey:member.key,contactId:String(contactId)});
-      applySmsMemberMatch(member,contactById(contactId));
+      const result=await patchReview({resource:'participant',id,participantKey:member.key,contactId:String(contactId)});
+      applySmsMemberMatch(member,contactById(contactId),result.members,id);
       window.toast?.('Participant match saved');
     } catch(error){window.toast?.(error.message);}
   };
 
-  function applySmsMemberMatch(member,contact) {
-      const contactId=contact.id,choice=`${contact.name}${contact.company?` — ${contact.company}`:''} [${contact.id}]`;
+  function applySmsMemberMatch(member,contact,resolvedMembers=[],sourceId) {
+      const contactId=contact.id;
+      const sourceContext=pendingSummaries.find(item=>Number(item.id)===Number(sourceId))?.conversation_context;
       // Update only identity controls; do not replace any draft summary editors.
       for(const item of pendingSummaries) {
         const context=item.conversation_context;
+        const changedKeys=new Set();
         context?.members?.forEach((entry,position)=>{
-          if(entry.key!==member.key)return;
-          Object.assign(entry,{contactId:String(contactId),contactName:contact.name,matchMethod:'confirmed'});
-          const controls=document.getElementById(`smsMemberControls_${item.id}_${position}`);if(controls)controls.innerHTML=renderSmsMemberControls(entry,item.id,position,choice);
-          const status=document.getElementById(`smsMemberStatus_${item.id}_${position}`);if(status)status.textContent=`Confirmed match · ${entry.messageCount || 0} new message${entry.messageCount===1?'':'s'}`;
-          document.getElementById(`smsCreateToggle_${item.id}_${position}`)?.remove();
-          document.getElementById(`smsCreateForm_${item.id}_${position}`)?.remove();
+          const resolved=sourceContext && context.rootSourceKey===sourceContext.rootSourceKey?resolvedMembers.find(value=>value.key===entry.key):null;
+          const changed=resolved && (resolved.contactId!==entry.contactId || resolved.matchMethod!==entry.matchMethod || resolved.aliasOf!==entry.aliasOf);
+          if(!changed && entry.key!==member.key && entry.aliasOf!==member.key)return;
+          changedKeys.add(entry.key);
+          if(resolved){delete entry.aliasOf;Object.assign(entry,resolved);}
+          else Object.assign(entry,{contactId:String(contactId),contactName:contact.name,matchMethod:entry.aliasOf?'thread_alias':'confirmed'});
+          const target=contactById(entry.contactId),targetChoice=target?`${target.name}${target.company?` — ${target.company}`:''} [${target.id}]`:'';
+          const controls=document.getElementById(`smsMemberControls_${item.id}_${position}`);if(controls)controls.innerHTML=renderSmsMemberControls(entry,item.id,position,targetChoice);
+          const status=document.getElementById(`smsMemberStatus_${item.id}_${position}`);if(status)status.textContent=`${smsMatchLabel(entry.matchMethod)} · ${entry.messageCount || 0} new message${entry.messageCount===1?'':'s'}`;
+          const row=document.getElementById(`smsMemberRow_${item.id}_${position}`),bucket=document.getElementById(`sms${isResolvedSmsMember(entry)?'Known':'Needs'}_${item.id}`);
+          if(row && bucket){row.hidden=!!entry.aliasOf;bucket.append(row);}
+          if(entry.contactId){
+            document.getElementById(`smsCreateToggle_${item.id}_${position}`)?.remove();
+            document.getElementById(`smsCreateForm_${item.id}_${position}`)?.remove();
+          }
         });
-        if(context?.participantKey===member.key) {
-          item.contact_id=String(contactId);
-          const input=document.getElementById(`groupContact_${item.id}`);if(input)input.value=choice;
-          const name=document.getElementById(`smsParticipantName_${item.id}`);if(name)name.textContent=contact.name;
+        const actor=context?.members?.find(entry=>entry.key===context.participantKey);
+        if(actor && changedKeys.has(actor.key)) {
+          item.contact_id=actor.contactId;
+          const target=contactById(actor.contactId);
+          const input=document.getElementById(`groupContact_${item.id}`);if(input)input.value=target?`${target.name}${target.company?` — ${target.company}`:''} [${target.id}]`:'';
+          const name=document.getElementById(`smsParticipantName_${item.id}`);if(name)name.textContent=actor.contactName || actor.label;
+          const status=document.getElementById(`smsParticipantStatus_${item.id}`);if(status)status.textContent=`${actor.handle || actor.label} · ${smsMatchLabel(actor.matchMethod)}`;
+          if(isResolvedSmsMember(actor))document.getElementById(`rememberSmsParticipant_${item.id}`)?.closest('label')?.remove();
+        }
+        for(const [type,label] of [['Needs','Confirm'],['Known','Matched']]) {
+          const bucket=document.getElementById(`sms${type}_${item.id}`);if(!bucket)continue;
+          const count=[...bucket.children].filter(row=>!row.hidden).length;
+          document.getElementById(`sms${type}Panel_${item.id}`).hidden=!count;
+          document.getElementById(`sms${type}Title_${item.id}`).textContent=`${label} participants (${count})`;
         }
       }
   }

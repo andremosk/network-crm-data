@@ -21,6 +21,15 @@ Clearing cookies, signing out, or rotating the primary access key ends the sessi
 
 ## Create Contacts From Communication Review
 
+SMS review rechecks pending identities against current saved matches and active
+contact phone/email fields on every load. Resolved participants are collapsed;
+only new, name-suggested, or ambiguous identities request confirmation. A name-only
+export entry is hidden as a duplicate only when its exact full label identifies
+unanimously resolved handles in that same roster, with no conflicting identity.
+This does not save a global name-to-number inference or change source message
+keys. Explicit full-name confirmations can be remembered, but a new number with
+that name still requires confirmation unless it matches a contact phone/email.
+
 Unmatched group-SMS participants with a real source phone/email have a **Create
 contact** action. Review the name, optional company/title/email, relationship tier
 and optional relationship note, then choose **Create & match**. The server creates
