@@ -30,13 +30,19 @@
 body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-serif; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
 
 /* TOPBAR */
-.topbar { background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 2px 12px rgba(23,32,28,0.04); display: flex; align-items: center; padding: 0 20px; gap: 14px; height: 56px; flex-shrink: 0; position: relative; z-index: 30; }
+.topbar { background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: 0 2px 12px rgba(23,32,28,0.04); display: flex; align-items: center; padding: 0 16px; gap: 10px; height: 56px; flex-shrink: 0; position: relative; z-index: 30; }
+.header-brandnav { display: contents; }
+.topbar > .btn, .topbar > .settings-btn, .topbar > .gh-sync-bar, .topbar-stat, .logo, .view-tabs { flex-shrink: 0; white-space: nowrap; }
+.header-data-tools { width:36px; height:36px; padding:0; font-size:22px; line-height:1; }
+.header-data-menu { position:fixed; inset:64px 16px auto auto; margin:0; width:190px; padding:6px; border:1px solid var(--border); border-radius:8px; background:var(--surface); box-shadow:var(--shadow); color:var(--text); }
+.header-data-menu:popover-open { display:flex; flex-direction:column; gap:3px; }
+.header-data-menu .btn { width:100%; min-height:40px; text-align:left; white-space:nowrap; }
 .logo { font-family: 'DM Serif Display', serif; font-size: 20px; color: var(--accent); white-space: nowrap; display: flex; align-items: center; gap: 8px; }
 .brand-icon { width: 28px; height: 28px; flex-shrink: 0; vertical-align: middle; }
 .view-tabs { display: flex; gap: 2px; background: var(--surface2); border-radius: 8px; padding: 3px; }
-.view-tab { padding: 5px 14px; border-radius: 6px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; background: transparent; color: var(--muted); transition: all 0.15s; }
+.view-tab { padding: 5px 14px; border-radius: 6px; border: none; cursor: pointer; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; background: transparent; color: var(--muted); transition: all 0.15s; white-space:nowrap; min-height:36px; }
 .view-tab.active { background: var(--accent); color: #fff; }
-.search-wrap { flex: 1; position: relative; }
+.search-wrap { flex: 1; min-width:260px; position: relative; }
 .search-wrap input { width: 100%; background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 7px 14px 7px 34px; color: var(--text); font-family: 'DM Sans', sans-serif; font-size: 13px; outline: none; }
 .search-wrap input:focus { border-color: var(--accent); }
 .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 13px; pointer-events: none; }
@@ -372,10 +378,25 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 .cloud-login-card p { color: var(--muted); font-size: 13px; line-height: 1.55; margin-bottom: 16px; }
 .cloud-login-error { min-height: 18px; color: #b91c1c; font-size: 12px; margin-top: 7px; }
 
+@media (min-width:761px) and (max-width:1550px) {
+  .topbar { height:auto; padding:8px 16px; flex-wrap:wrap; gap:8px 10px; }
+  .header-brandnav { display:flex; flex:0 0 100%; align-items:center; gap:18px; min-width:0; }
+  .search-wrap { flex:1 1 260px; }
+  .search-wrap input { height:36px; }
+  .topbar > .btn, .topbar > .settings-btn, .topbar > .gh-sync-bar { min-height:36px; }
+  .header-data-menu { top:108px; }
+}
+@media (min-width:761px) and (max-width:1100px) {
+  .topbar-stat:not(.header-stat-showing) { display:none !important; }
+  .topbar > .gh-sync-bar { min-width:36px; width:36px; padding:0; justify-content:center; }
+  .topbar #ghSyncLabel { display:none; }
+}
 @media (max-width: 760px) {
   body { min-height: 100dvh; height: 100dvh; }
   .topbar { height: auto; min-height: 0; padding: 6px 10px; gap: 6px; display: grid; grid-template-columns: minmax(0,1fr) 52px 44px 44px; grid-template-rows: 44px 44px; z-index: 10; }
   .logo, .settings-btn { display: none !important; }
+  .header-brandnav { display:contents; }
+  .header-data-tools, .header-data-menu { display:none !important; }
   .view-tabs { grid-column: 1 / -1; grid-row: 1; width: 100%;height:44px;padding:0; }
   .view-tab { flex: 1; }
   .view-tab { padding: 6px 5px;font-size:11px;white-space:nowrap;min-width:0;min-height:44px; }
@@ -462,6 +483,7 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
 
 <!-- TOPBAR -->
 <div class="topbar">
+  <div class="header-brandnav">
   <div class="logo"><img class="brand-icon" src="/icons/connected-n.svg" alt="" width="28" height="28">Network.crm</div>
   <div class="view-tabs">
     <button class="view-tab active" id="tab-contacts" onclick="switchView('contacts')">👥 Contacts</button>
@@ -469,19 +491,23 @@ body { background: var(--bg); color: var(--text); font-family: 'DM Sans', sans-s
     <button class="view-tab" id="tab-engagements" onclick="switchView('engagements')">Engagements</button>
     <button class="view-tab" id="referrerTrigger" type="button" hidden>Referrer</button>
   </div>
+  </div>
   <div class="search-wrap">
     <span class="search-icon">🔍</span>
     <input type="text" id="searchInput" placeholder="Search..." oninput="onSearch()" onkeydown="onSearchKey(event)" autocomplete="off">
     <div class="profile-search-results" id="profileSearchResults" style="display:none" role="listbox"></div>
   </div>
   <button class="btn btn-ghost mobile-filters-btn" id="mobileFiltersBtn" onclick="toggleMobileFilters()">Filters</button>
-  <div class="topbar-stat"><div class="stat-num" id="statShowing">0</div><div class="stat-lbl">Showing</div></div>
+  <div class="topbar-stat header-stat-showing"><div class="stat-num" id="statShowing">0</div><div class="stat-lbl">Showing</div></div>
   <div class="topbar-stat"><div class="stat-num" id="statTotal">0</div><div class="stat-lbl">Total</div></div>
   <div class="topbar-stat" id="stat3wrap"><div class="stat-num" id="stat3">0</div><div class="stat-lbl" id="stat3lbl">Rel 1</div></div>
   <button class="btn btn-primary" id="addBtn" onclick="openAddModal()">+ Add</button>
-  <button class="btn btn-ghost" onclick="exportData()">Export</button>
-  <button class="btn btn-ghost" onclick="openImportModal()">Import</button>
-  <button class="btn btn-switch" onclick="openSwitchModal()" title="Export backup & clear all data">⇄ Switch Dataset</button>
+  <button class="btn btn-ghost header-data-tools" type="button" popovertarget="headerDataMenu" aria-label="Data tools" title="Data tools">⋯</button>
+  <div class="header-data-menu" id="headerDataMenu" popover aria-label="Data tools">
+    <button class="btn btn-ghost" onclick="exportData()" popovertarget="headerDataMenu" popovertargetaction="hide">Export</button>
+    <button class="btn btn-ghost" onclick="openImportModal()" popovertarget="headerDataMenu" popovertargetaction="hide">Import</button>
+    <button class="btn btn-ghost" onclick="openSwitchModal()" title="Export backup & clear all data" popovertarget="headerDataMenu" popovertargetaction="hide">Switch Dataset</button>
+  </div>
   <div class="gh-sync-bar" id="ghSyncBar" title="Settings and cloud sync status" role="button" tabindex="0" aria-label="Settings and cloud sync status" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openSettingsModal()}" onclick="openSettingsModal()" style="cursor:pointer">
     <div class="gh-sync-dot" id="ghSyncDot"></div>
     <span id="ghSyncLabel">No GitHub</span>
